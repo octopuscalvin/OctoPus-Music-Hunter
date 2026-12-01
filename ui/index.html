@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OctoPus Music Hunter</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <h1><span class="octo">OctoPus</span> Music Hunter</h1>
+      <p>Tags from RemyWiki, BEMANIWiki, SilentBlue, Discogs, Spotify &amp; Apple Music</p>
+    </div>
+    <div class="pathbar" id="pathbar">
+      <svg class="lead" width="15" height="15" data-icon="folder"></svg>
+      <input id="pathInput" spellcheck="false" placeholder="Paste an album folder path, or drop a folder on the window" aria-label="Album folder path">
+      <button class="btn sm ghost" id="btnReload" title="Reload folder (F5)" disabled><svg data-icon="rotate"></svg></button>
+      <button class="btn sm" id="btnOpen"><svg data-icon="folder"></svg>Open folder</button>
+    </div>
+    <div class="eyebrow" id="eyebrow">Tag Hunter · v1.0</div>
+  </header>
+
+  <main class="bento" id="bento">
+    <!-- empty state -->
+    <section class="tile empty-state" id="empty">
+      <div>
+        <div class="orb"><i></i></div>
+        <h2>Drop an album folder to begin</h2>
+        <p>Every track, tag and cover inside is read first. Then hunt the wikis for the real credits.</p>
+        <button class="btn primary lg" id="btnOpenBig"><svg data-icon="folder"></svg>Open album folder</button>
+        <div class="recent" id="recent"></div>
+      </div>
+    </section>
+
+    <!-- cover -->
+    <section class="tile t-cover" id="tCover" hidden>
+      <div class="tile-head">
+        <h2>Cover</h2>
+        <div class="seg" id="coverSeg" hidden><span class="thumb"></span><button data-v="cur" class="on">Current</button><button data-v="wiki">Wiki</button></div>
+      </div>
+      <div class="cover-stage" id="coverStage"></div>
+      <div class="cover-meta" id="coverMeta"></div>
+      <div class="cover-opts" id="coverOpts" hidden>
+        <label class="switch"><input type="checkbox" id="optEmbed"><span class="track"></span>Embed in tracks</label>
+        <label class="switch"><input type="checkbox" id="optCoverFile"><span class="track"></span>Save cover.jpg</label>
+      </div>
+    </section>
+
+    <!-- album -->
+    <section class="tile t-album" id="tAlbum" hidden>
+      <div class="tile-head">
+        <h2>Album</h2>
+        <span class="spacer"></span>
+        <button class="btn sm ghost" id="btnReveal" title="Show in Explorer"><svg data-icon="external"></svg>Explorer</button>
+      </div>
+      <div class="album-title" id="albumTitle"></div>
+      <div class="album-artist" id="albumArtist"></div>
+      <div class="meta-grid" id="metaGrid"></div>
+    </section>
+
+    <!-- hunt -->
+    <section class="tile t-hunt" id="tHunt" hidden>
+      <div class="tile-head"><h2>Hunt online</h2><span class="eyebrow">7 sources</span></div>
+      <div class="query">
+        <div class="field"><label for="qAlbum">Album</label><input id="qAlbum" spellcheck="false"></div>
+        <div class="field"><label for="qArtist">Artist</label><input id="qArtist" spellcheck="false"></div>
+      </div>
+      <div class="hunt-actions">
+        <button class="btn primary" id="btnHunt"><svg data-icon="radar"></svg>Hunt the wikis</button>
+        <button class="btn" id="btnDeep" title="Also search Discogs and the web, even if a wiki matched"><svg data-icon="scan"></svg>Deep</button>
+        <button class="btn icon" id="btnGoogle" title="Open a Google search for this CD in your browser" aria-label="Google it"><svg data-icon="search"></svg></button>
+        <button class="btn icon" id="btnToken" title="Discogs personal token (optional)" aria-label="Discogs token"><svg data-icon="key"></svg></button>
+      </div>
+      <div class="svc-actions">
+        <button class="btn svc spotify" id="btnSpotify" title="Compare with Spotify (needs your free Spotify developer keys)"><svg data-icon="music"></svg>Spotify</button>
+        <button class="btn svc apple" id="btnApple" title="Compare with Apple Music (iTunes Store data)"><svg data-icon="music"></svg>Apple Music</button>
+        <button class="btn icon" id="btnSpotifyKeys" title="Spotify developer keys" aria-label="Spotify keys"><svg data-icon="key"></svg></button>
+      </div>
+      <div class="sources" id="sources"></div>
+      <div class="popover" id="spotifyPop">
+        <b>Spotify developer keys</b>
+        <p>Spotify only shares album data with registered apps. It's free: open the dashboard, <b>Create app</b> (any name, Redirect URI <code>http://127.0.0.1</code>, tick Web API), then copy the Client ID and Client Secret here. They stay on this PC.</p>
+        <button class="btn sm ghost" id="spotifyDash" style="justify-self:start"><svg data-icon="external"></svg>Open Spotify dashboard</button>
+        <div class="field"><input id="spotifyId" placeholder="Client ID" spellcheck="false"></div>
+        <div class="field"><input id="spotifySecret" type="password" placeholder="Client Secret" spellcheck="false"></div>
+        <div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm ghost" id="spotifyWeb" title="Search this album on open.spotify.com in your browser">Search on web</button><button class="btn sm ghost" id="spotifyCancel">Cancel</button><button class="btn sm primary" id="spotifySave">Save &amp; test</button></div>
+      </div>
+      <div class="popover" id="tokenPop">
+        <b>Discogs token</b>
+        <p>Optional. Works without one; a personal token (discogs.com › Settings › Developers) raises the rate limit.</p>
+        <div class="field"><input id="tokenInput" type="password" placeholder="Paste token" spellcheck="false"></div>
+        <div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm ghost" id="tokenCancel">Cancel</button><button class="btn sm primary" id="tokenSave">Save</button></div>
+      </div>
+    </section>
+
+    <!-- tracks -->
+    <section class="tile t-tracks" id="tTracks" hidden>
+      <div class="tracks-bar">
+        <h2>Tracks</h2>
+        <span class="count" id="trackCount"></span>
+        <div class="seg" id="setSeg"><span class="thumb"></span></div>
+        <div class="chips" id="fieldChips"></div>
+        <div class="save-zone">
+          <label class="switch" title="Manual Update: select cells like a spreadsheet and edit them (Ctrl+E)"><input type="checkbox" id="optEdit"><span class="track"></span>Manual Update</label>
+          <button class="btn sm ghost" id="btnDiscard" disabled><svg data-icon="undo"></svg>Discard</button>
+          <button class="btn primary" id="btnSave" disabled><svg data-icon="save"></svg><span>Save</span></button>
+        </div>
+      </div>
+      <div class="batchbar" id="batchBar" hidden>
+        <span class="binfo" id="batchInfo"></span>
+        <div class="bgroup"><input id="bValue" placeholder="Same value for all…" spellcheck="false"><button class="btn sm" id="bSet"><svg data-icon="pencil"></svg>Set</button></div>
+        <div class="bgroup"><input id="bFind" placeholder="Find" spellcheck="false"><span class="muted">→</span><input id="bRepl" placeholder="Replace with" spellcheck="false"><button class="btn sm" id="bReplace"><svg data-icon="replace"></svg>Replace</button></div>
+        <button class="btn sm" id="bTitle" title="Set Title from each selected track's file name"><svg data-icon="file"></svg>Title from file name</button>
+        <button class="btn sm" id="bNumber" title="Number the selected Track cells 1, 2, 3…"><svg data-icon="hash"></svg>Number 1…n</button>
+        <button class="btn sm" id="bQueue" title="Add the selected tracks to the playlist"><svg data-icon="listPlus"></svg>Add to playlist</button>
+        <button class="btn sm ghost" id="bClear" title="Empty the selected cells (Del)"><svg data-icon="x"></svg>Clear</button>
+        <button class="btn sm ghost" id="bUndo" title="Undo (Ctrl+Z)"><svg data-icon="undo"></svg>Undo</button>
+      </div>
+      <div class="table-wrap" id="tableWrap" tabindex="0"></div>
+    </section>
+
+    <!-- side -->
+    <section class="tile t-side" id="tSide" hidden>
+      <div class="tile-head">
+        <div class="seg" id="sideSeg"><span class="thumb"></span><button data-v="match" class="on">Matches</button><button data-v="links">Links</button><button data-v="notes">Notes</button><button data-v="log">Log</button><button data-v="queue">Queue</button></div>
+      </div>
+      <div class="side-body" id="sideBody"></div>
+    </section>
+  </main>
+
+  <section class="player" id="player" hidden aria-label="Player">
+    <div class="pl-art" id="plArt"></div>
+    <div class="pl-meta"><b id="plTitle">—</b><span id="plSub"></span></div>
+    <div class="pl-ctrls">
+      <button class="pbtn" id="plShuffle" title="Shuffle" aria-label="Shuffle"><svg data-icon="shuffle"></svg></button>
+      <button class="pbtn" id="plPrev" title="Previous (Ctrl+←)" aria-label="Previous"><svg data-icon="skipBack"></svg></button>
+      <button class="pbtn big" id="plPlay" title="Play / Pause (Space)" aria-label="Play"><svg data-icon="play"></svg></button>
+      <button class="pbtn" id="plNext" title="Next (Ctrl+→)" aria-label="Next"><svg data-icon="skipFwd"></svg></button>
+      <button class="pbtn" id="plRepeat" title="Repeat: off" aria-label="Repeat"><svg data-icon="repeat"></svg></button>
+    </div>
+    <div class="pl-seek">
+      <span id="plCur">0:00</span>
+      <input type="range" id="plSeek" min="0" max="1000" value="0" step="1" aria-label="Seek">
+      <span id="plDur">0:00</span>
+    </div>
+    <div class="pl-right">
+      <button class="pbtn" id="plMute" title="Mute" aria-label="Mute"><svg data-icon="volume"></svg></button>
+      <input type="range" id="plVol" min="0" max="100" value="80" aria-label="Volume">
+      <button class="pbtn" id="plQueue" title="Show queue" aria-label="Queue"><svg data-icon="listMusic"></svg><span class="qn" id="plQn">0</span></button>
+    </div>
+    <audio id="audio" preload="auto"></audio>
+  </section>
+
+  <footer class="foot">
+    <span id="footLeft">Ready</span>
+    <span id="footRight">Click a pink cell to accept or skip · Shift-click for a range · Double-click to edit · Ctrl+S to save</span>
+  </footer>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="drop-hint">Drop to load this album</div>
+<div class="loader" id="loader" role="status" aria-live="polite">
+  <div class="loader-card">
+    <div class="rings"><i></i><i></i><i></i></div>
+    <b id="loaderTitle">Reading tags</b>
+    <span id="loaderSub"></span>
+    <div class="lbar"><i id="loaderBar"></i></div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

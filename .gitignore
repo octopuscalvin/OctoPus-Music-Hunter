@@ -1,0 +1,20 @@
+# build output
+build/
+dist/
+*.spec
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# local test fixtures
+ui/dev-mock.js
+
+# editor / OS
+.vscode/
+.idea/
+.claude/
+Thumbs.db
+desktop.ini
