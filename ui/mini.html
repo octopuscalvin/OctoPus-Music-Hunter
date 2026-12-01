@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OctoPus Mini Player</title>
+<link rel="stylesheet" href="mini.css">
+</head>
+<body>
+<div class="device pywebview-drag-region" id="device">
+  <header class="bar pywebview-drag-region">
+    <span class="eyebrow pywebview-drag-region">OctoPus · Mini</span>
+    <div class="tools">
+      <button class="tb" id="bPin" title="Keep on top" aria-label="Keep on top"><svg data-icon="pin"></svg></button>
+      <button class="tb" id="bList" title="Playlist" aria-label="Show playlist"><svg data-icon="list"></svg></button>
+      <button class="tb" id="bExpand" title="Back to the full window" aria-label="Open full window"><svg data-icon="expand"></svg></button>
+      <button class="tb" id="bClose" title="Quit OctoPus Music Hunter" aria-label="Quit"><svg data-icon="x"></svg></button>
+    </div>
+  </header>
+
+  <section class="bubble" id="bubble" aria-live="polite">
+    <div class="view now" id="viewNow">
+      <div class="np">
+        <div class="art" id="art"></div>
+        <div class="meta">
+          <div class="title"><span id="title">Nothing playing</span></div>
+          <div class="sub" id="artist">Press ▶ on a song in the full window</div>
+          <div class="sub dim" id="album"></div>
+        </div>
+      </div>
+      <div class="prog">
+        <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek">
+        <div class="times"><span id="cur">0:00</span><span id="next" class="next"></span><span id="dur">0:00</span></div>
+      </div>
+    </div>
+    <div class="view list" id="viewList" hidden>
+      <div class="lhead"><span id="lname">Playlist</span><span id="lcount" class="dim"></span></div>
+      <ol id="items"></ol>
+    </div>
+  </section>
+
+  <section class="deck">
+    <div class="ctrls">
+      <button class="play" id="bPlay" aria-label="Play"><svg data-icon="play"></svg></button>
+      <div class="row">
+        <button class="pb" id="bPrev" aria-label="Previous" title="Previous"><svg data-icon="prev"></svg></button>
+        <button class="pb" id="bNext" aria-label="Next" title="Next"><svg data-icon="next"></svg></button>
+      </div>
+    </div>
+    <div class="octo" id="octo">
+      <div class="notes" aria-hidden="true"><span>♪</span><span>♫</span><span>♪</span></div>
+      <button class="body" id="octoBody" type="button" title="Play / pause · scroll to change volume" aria-label="Octopus: play or pause">
+        <img class="wide" alt="" src="img/octo_open.webp">
+        <img class="shut" alt="" src="img/octo_closed.webp">
+      </button>
+      <div class="vol" id="vol" aria-hidden="true"></div>
+    </div>
+  </section>
+</div>
+<script src="mini.js"></script>
+</body>
+</html>

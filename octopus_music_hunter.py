@@ -51,6 +51,8 @@ class Api:
         discogs.set_token(self.settings.get("discogs_token", ""))
         spotify.set_credentials(self.settings.get("spotify_id", ""), self.settings.get("spotify_secret", ""))
         self._audio = AudioServer()
+        self._mini = None
+        self._quitting = False
 
     # ---------------------------------------------------------------- plumbing
     def _emit(self, ev: dict) -> None:
@@ -186,6 +188,100 @@ class Api:
             lines.append(i["path"])
         Path(dest).write_text("\n".join(lines) + "\n", "utf-8")
         return {"ok": True, "path": dest}
+
+    # ---------------------------------------------------------------- mini player
+    # The mini window is a remote: audio stays in the (hidden) main window.
+    MINI_W, MINI_H = 280, 400
+
+    def open_mini(self):
+        if self._mini:
+            self._mini.show()
+            return {"ok": True}
+        pos = self.settings.get("mini_pos")
+        try:
+            scr = webview.screens[0]
+            if not pos:
+                pos = [scr.x + scr.width - self.MINI_W - 24, scr.y + scr.height - self.MINI_H - 64]
+            # keep it fully on screen (e.g. after a resolution change)
+            pos = [min(max(pos[0], scr.x), scr.x + scr.width - self.MINI_W),
+                   min(max(pos[1], scr.y), scr.y + scr.height - self.MINI_H - 40)]
+        except Exception:
+            pos = pos or [None, None]
+        on_top = self.settings.get("mini_on_top", True)
+        self._mini = webview.create_window(
+            "OctoPus Mini Player", url=str(BASE / "ui" / "mini.html"), js_api=self,
+            width=self.MINI_W, height=self.MINI_H, x=pos[0], y=pos[1], resizable=False,
+            frameless=True, easy_drag=False, shadow=False, on_top=on_top,
+            background_color="#121315",
+        )
+        mini = self._mini
+
+        def moved(x, y):
+            self.settings["mini_pos"] = [int(x), int(y)]
+
+        def closed():
+            if self._mini is mini:
+                self._mini = None
+            save_settings(self.settings)
+            if self._window and not self._quitting:
+                self._window.show()
+
+        def shown():
+            _cut_out_background(mini)
+
+        mini.events.moved += moved
+        mini.events.closed += closed
+        mini.events.shown += shown
+        self._window.hide()
+        return {"ok": True}
+
+    def close_mini(self, expand=True):
+        mini, self._mini = self._mini, None
+        if self._window:
+            self._window.show()
+            self._window.evaluate_js("window.__miniClosed && window.__miniClosed()")
+        if mini:
+            save_settings(self.settings)
+            mini.destroy()
+        return {"ok": True}
+
+    def mini_on_top(self, on: bool):
+        self.settings["mini_on_top"] = bool(on)
+        save_settings(self.settings)
+        if self._mini:
+            self._mini.on_top = bool(on)
+        return {"ok": True, "on_top": bool(on)}
+
+    def mini_ready(self):
+        if self._window:
+            self._window.evaluate_js("window.__miniPush && window.__miniPush(true)")
+        return {"ok": True}
+
+    def mini_cmd(self, cmd: str, arg=None):
+        """Mini window → main window player."""
+        if self._window:
+            self._window.evaluate_js(f"window.__miniCmd && window.__miniCmd({json.dumps(cmd)}, {json.dumps(arg)})")
+        return {"ok": True}
+
+    def mini_push(self, state):
+        """Main window player → mini window."""
+        if self._mini:
+            state["onTop"] = self.settings.get("mini_on_top", True)
+            try:
+                self._mini.evaluate_js(f"window.__miniState && window.__miniState({json.dumps(state, ensure_ascii=False)})")
+            except Exception:
+                pass
+        return {"ok": True}
+
+    def quit_app(self):
+        self._quitting = True
+        save_settings(self.settings)
+        for w in list(webview.windows):
+            try:
+                w.destroy()
+            except Exception:
+                pass
+        return {"ok": True}
 
     def import_m3u(self):
         try:
@@ -393,6 +489,34 @@ def _dark_titlebar(window) -> None:
         pass
 
 
+MINI_RADIUS = 34  # CSS px, matches .device border-radius in mini.css
+
+
+def _cut_out_background(window) -> None:
+    """Clip the frameless mini window to the device's rounded shape.
+
+    A window region (SetWindowRgn) removes the corners entirely, so there is no frame
+    around the device and clicks inside it still land on the app (a colour-key
+    transparency would make the WebView click-through)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        hwnd = window.native.Handle.ToInt32()
+        user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+        rc = wintypes.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rc))
+        w, h = rc.right - rc.left, rc.bottom - rc.top
+        try:
+            scale = user32.GetDpiForWindow(hwnd) / 96
+        except Exception:
+            scale = 1.0
+        d = int(round(MINI_RADIUS * 2 * scale))
+        rgn = gdi32.CreateRoundRectRgn(0, 0, w + 1, h + 1, d, d)
+        user32.SetWindowRgn(hwnd, rgn, True)
+    except Exception:
+        traceback.print_exc()
+
+
 def _bind_drop(window, api: Api) -> None:
     try:
         from webview.dom import DOMEventHandler
@@ -416,6 +540,8 @@ def _bind_drop(window, api: Api) -> None:
 
 
 def main():
+    # drag the frameless mini player only by its own background, never via buttons / sliders inside it
+    webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True
     api = Api()
     window = webview.create_window(
         APP_NAME, url=str(BASE / "ui" / "index.html"), js_api=api,
@@ -430,8 +556,13 @@ def main():
     def on_loaded():
         _bind_drop(window, api)
 
+    def on_closing():
+        # closing the full window quits the app, mini player included
+        api.quit_app()
+
     window.events.shown += on_shown
     window.events.loaded += on_loaded
+    window.events.closed += on_closing
     start_folder = next((a for a in sys.argv[1:] if os.path.isdir(a)), None)
     if start_folder:
         def boot():

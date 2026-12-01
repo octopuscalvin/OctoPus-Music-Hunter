@@ -36,6 +36,7 @@ const ICONS = {
   down: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+  mini: '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" x2="21" y1="10" y2="3"/><line x1="3" x2="10" y1="21" y2="14"/>',
 };
 function icon(name, size = 15) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -879,8 +880,44 @@ function itemFromTrack(t) {
   };
 }
 
+// ---------------------------------------------------------------- mini player bridge
+// The mini window is only a remote; this page keeps the audio. State flows: here → Python → mini.
+const MINI = { open: false, ver: 0, sentVer: -1, lastTick: 0 };
+function pushMini(full = false) {
+  if (!MINI.open) return;
+  const a = audio();
+  const it = P.items[P.index];
+  const st = { index: P.index, paused: a.paused, cur: a.currentTime || 0, dur: a.duration || (it && it.length) || 0, vol: a.volume };
+  if (full || MINI.sentVer !== MINI.ver) {
+    st.items = P.items.map(x => ({ title: x.title || x.path.split(/[\\/]/).pop(), artist: x.artist || '', album: x.album || '' }));
+    st.name = P.name; st.ver = MINI.ver; MINI.sentVer = MINI.ver;
+  }
+  if (full || st.items || MINI.lastIndex !== P.index) { st.art = it ? artUrl(it.path) : ''; MINI.lastIndex = P.index; }
+  api().mini_push(st);
+}
+window.__miniPush = full => pushMini(!!full);
+window.__miniClosed = () => { MINI.open = false; };
+window.__miniCmd = (c, arg) => {
+  const a = audio();
+  if (c === 'toggle') togglePlay();
+  else if (c === 'next') step(1);
+  else if (c === 'prev') step(-1);
+  else if (c === 'play' && P.items[arg]) { arg === P.index ? togglePlay() : playIndex(arg); }
+  else if (c === 'seek' && a.duration) a.currentTime = a.duration * arg;
+  else if (c === 'vol') { a.volume = arg; a.muted = false; $('#plVol').value = Math.round(arg * 100); $('#plVol').style.setProperty('--p', Math.round(arg * 100) + '%'); store.set('volume', arg); }
+  setTimeout(() => pushMini(), 60);
+};
+async function openMini() {
+  MINI.open = true;
+  MINI.sentVer = -1;
+  const r = await api().open_mini();
+  if (!r.ok) { MINI.open = false; toast('Could not open the mini player', r.error || '', 'err'); }
+}
+
 let saveQTimer = null;
 function queueChanged() {
+  MINI.ver++;
+  pushMini();
   $('#player').hidden = !P.items.length;
   $('#plQn').textContent = P.items.length;
   clearTimeout(saveQTimer);
@@ -1104,13 +1141,17 @@ function wirePlayer() {
     const v = Math.round(a.currentTime / a.duration * 1000);
     seek.value = v; seek.style.setProperty('--p', v / 10 + '%');
     $('#plCur').textContent = fmtLen(a.currentTime);
+    const now = Date.now();
+    if (now - MINI.lastTick > 900) { MINI.lastTick = now; pushMini(); }
   });
-  a.addEventListener('loadedmetadata', () => { $('#plDur').textContent = fmtLen(a.duration); P.errors = 0; });
+  a.addEventListener('loadedmetadata', () => { $('#plDur').textContent = fmtLen(a.duration); P.errors = 0; pushMini(); });
+  $('#plMini').onclick = openMini;
   const paintPlay = () => {
     $('#plPlay').innerHTML = icon(a.paused ? 'play' : 'pause', 16);
     refreshPlCells([curPath()]);
     if (S.side === 'queue') renderSide();
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = a.paused ? 'paused' : 'playing';
+    pushMini();
   };
   a.addEventListener('play', paintPlay);
   a.addEventListener('pause', paintPlay);
@@ -1365,6 +1406,7 @@ function wire() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); onSave(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); $('#btnOpen').click(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') { e.preventDefault(); S.album && setEditMode(!S.editMode); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'm') { e.preventDefault(); openMini(); }
     if (e.key === 'F5') { e.preventDefault(); $('#btnReload').click(); }
     const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || (S.editMode && e.target === $('#tableWrap'));
     if (!typing && P.items.length) {
