@@ -34,8 +34,10 @@ SERIES = [
     ("REFLEC", "REFLEC BEAT", r"REFLEC BEAT"),
     ("DANCERUSH", "DANCERUSH STARDOM", r"DANCERUSH"),
     ("NOSTALGIA", "NOSTALGIA", r"NOSTALGIA|ノスタルジア"),
+    ("DANCEAROUND", "DANCE aROUND", r"DANCE aROUND|Dance aROUND"),
+    ("POLARIS", "Polaris Chord", r"Polaris Chord|ポラリスコード"),
     ("bm", "beatmania (5-key)", r"^beatmania(?! IIDX)|beatmania III"),
-    ("other", "Other BEMANI", r"Dance Maniax|KEYBOARDMANIA|ParaParaParadise|MÚSECA|BeatStream|Dance aROUND|DANCE aROUND|Polaris Chord"),
+    ("other", "Other BEMANI", r"Dance Maniax|KEYBOARDMANIA|ParaParaParadise|MÚSECA|BeatStream"),
 ]
 SERIES_NAME = {k: n for k, n, _ in SERIES}
 
@@ -332,6 +334,8 @@ def build(log=lambda *_: None, progress=lambda d, t, m: None) -> dict:
             merged[same[0]].setdefault("sentence2", t["sentence"])
             continue
         merged[k] = t
+    # BEMANIWiki commentary was tried for SDVX / jubeat / NOSTALGIA, but its "ボス曲" notes mostly
+    # describe bosses of *other* games (Taiko, maimai, Parodius…), so it is not used as a source.
     items = list(merged.values())
     for it in items:
         v = versions.get(it["version"]) or {}

@@ -331,7 +331,8 @@ class Api:
     def series_list(self):
         d = series_mod.load()
         return {"ok": True, "built": d.get("built", ""),
-                "series": [{"name": s["name"], "count": len(s["members"]), "source": s["source"], "url": s.get("url", "")}
+                "series": [{"name": s["name"], "count": len(s["members"]), "source": s["source"], "url": s.get("url", ""),
+                            "members": [m["title"] for m in s["members"]]}
                            for s in d.get("series", [])]}
 
     def series_build(self):

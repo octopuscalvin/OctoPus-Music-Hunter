@@ -23,10 +23,10 @@ const L = {
 const ROLE_ORDER = ['EXTRA STAGE', 'ONE MORE EXTRA STAGE', 'EXTRA CHALLENGE', 'ENCORE STAGE', 'PREMIUM ENCORE STAGE',
   'ENCORE EXTRA STAGE', 'EXTRA EXCLUSIVE', 'EXTRA ROUND', 'FINAL ROUND', 'EXTRA RUSH', 'LAST MUSIC', 'LAST STAGE',
   'FINAL STAGE', 'HIDDEN FINAL STAGE', 'FINAL BOSS', 'BOSS'];
-const SERIES_ORDER = ['IIDX', 'DDR', 'popn', 'SDVX', 'GITADORA', 'jubeat', 'REFLEC', 'DANCERUSH', 'NOSTALGIA', 'bm', 'other'];
+const SERIES_ORDER = ['IIDX', 'DDR', 'popn', 'SDVX', 'GITADORA', 'jubeat', 'REFLEC', 'DANCERUSH', 'NOSTALGIA', 'DANCEAROUND', 'POLARIS', 'bm', 'other'];
 const SERIES_LABEL = { IIDX: 'beatmania IIDX', DDR: 'DanceDanceRevolution', popn: "pop'n music", SDVX: 'SOUND VOLTEX',
   GITADORA: 'GITADORA / GF & DM', jubeat: 'jubeat', REFLEC: 'REFLEC BEAT', DANCERUSH: 'DANCERUSH STARDOM', NOSTALGIA: 'NOSTALGIA',
-  bm: 'beatmania (5-key)', other: 'Other BEMANI' };
+  DANCEAROUND: 'DANCE aROUND', POLARIS: 'Polaris Chord', bm: 'beatmania (5-key)', other: 'Other BEMANI' };
 const CONF_LABEL = { sure: 'Sure', arrangement: 'Arrangement', likely: 'Likely', check: 'Check' };
 const CONF_HINT = { sure: 'Composed it (song list) · exact title', arrangement: 'Arranged it, did not compose',
   likely: 'Alias in the credit, or a remix / variant of a song they composed', check: 'Weak matches: worth a look before you use them' };
@@ -151,11 +151,18 @@ async function loadSeries() {
   $('#sInfo').textContent = L.seriesCatalog.length ? `${L.seriesCatalog.length} series · built ${r.built}` : '';
   renderSeriesList();
 }
+// matches the series name or any member song ("day dream" finds Mutsuhiko Izumi's MODEL DD via DAY DREAM)
 function renderSeriesList() {
   const q = jnorm($('#sQuery').value);
-  const list = L.seriesCatalog.filter(s => !q || jnorm(s.name).includes(q));
-  $('#sList').innerHTML = list.slice(0, 200).map(s => `<button class="profile" data-series="${esc(s.name)}" title="${s.source === 'navbox' ? 'RemyWiki series box' : 'From song pages'}">
-    <b>${esc(s.name)}</b><span>${s.count} songs · ${s.source === 'navbox' ? 'series box' : 'song pages'}</span></button>`).join('')
+  const qc = q.replace(/\s/g, '');
+  const hits = [];
+  for (const s of L.seriesCatalog) {
+    if (!q || jnorm(s.name).includes(q)) { hits.push({ s, via: '' }); continue; }
+    const m = (s.members || []).find(t => jnorm(t).replace(/\s/g, '').includes(qc));
+    if (m) hits.push({ s, via: m });
+  }
+  $('#sList').innerHTML = hits.slice(0, 200).map(({ s, via }) => `<button class="profile" data-series="${esc(s.name)}" title="${esc((s.members || []).join(' · '))}">
+    <b>${esc(s.name)}</b><span>${s.count} songs · ${s.source === 'navbox' ? 'series box' : 'song pages'}${via ? ` · has “${esc(via)}”` : ''}</span></button>`).join('')
     || (L.seriesCatalog.length ? '<p class="muted small">No series matches that filter.</p>' : '<p class="muted small">Press Update series list to load it from RemyWiki (about a minute).</p>');
 }
 async function buildSeries() {
