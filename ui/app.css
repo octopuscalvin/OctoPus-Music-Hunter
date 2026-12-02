@@ -546,3 +546,8 @@ tr:hover .ibtn.add, .ibtn.add:focus-visible { opacity: 1; }
 .series-list { display: grid; gap: 4px; max-height: 44vh; overflow-y: auto; }
 .lib-filter { height: 26px; max-width: 240px; border-radius: 8px; background: var(--tile-3); border: 1px solid var(--hair-2); color: var(--text); padding: 0 6px; font-size: 12px; outline: none; }
 .lib-seg button { padding: 0 9px; }
+/* keep the side panel's grid inside its width: long <option> text must not widen it */
+.lib-pane { grid-template-columns: minmax(0, 1fr); }
+.lib-pane .field { min-width: 0; }
+.lib-pane select { width: 100%; min-width: 0; }
+.lib-pane .chips { min-width: 0; }

@@ -70,7 +70,7 @@ ROLES = [
 ]
 ROLE_ORDER = ["EXTRA STAGE", "ONE MORE EXTRA STAGE", "EXTRA CHALLENGE", "ENCORE STAGE", "PREMIUM ENCORE STAGE",
               "ENCORE EXTRA STAGE", "EXTRA EXCLUSIVE", "EXTRA ROUND", "FINAL ROUND", "EXTRA RUSH", "LAST MUSIC",
-              "LAST STAGE", "FINAL STAGE", "HIDDEN FINAL STAGE", "FINAL BOSS", "BOSS"]
+              "LAST STAGE", "FINAL STAGE", "HIDDEN FINAL STAGE", "EVENT FINAL UNLOCK", "FINAL BOSS", "BOSS"]
 ROLE_RANK = {lab: i for i, lab in enumerate(ROLE_ORDER)}
 _BOSS_LABEL = re.compile(r"EXTRA STAGE|ONE MORE|ENCORE|EXTRA EXCLUSIVE|EXTRA CHALLENGE|EXTRA ROUND|FINAL ROUND|EXTRA RUSH|"
                          r"LAST MUSIC|LAST STAGE|HIDDEN FINAL|FINAL STAGE|^EXTRA$|\bboss\b", re.I)
@@ -294,6 +294,64 @@ def _base_version(v: str, bases: list[str]) -> str:
     return v
 
 
+# ---------------------------------------------------------------- BEMANIWiki: event final unlocks
+# For series without EXTRA STAGE (SDVX, jubeat, NOSTALGIA, DANCE aROUND, Polaris Chord) a "boss" is the
+# song an unlock event ends with. BEMANIWiki's per-song commentary says so explicitly:
+#   Bl∞min'  ・「暁光の翼篇」最終解禁曲。       Crackpot Evangelist ・LIGHT CHAT(常設)の最終解禁曲。
+EVENT_SERIES = ("SDVX", "jubeat", "NOSTALGIA", "DANCEAROUND", "POLARIS")
+_FINAL = re.compile(r"最終解禁(?:曲|楽曲)?")
+# skip: history / other games ("当時", "移植元", "初出", "Qubell以降"), negation ("ではない"), medleys ("…から選ばれ")
+_HISTORY = re.compile(r"当時|元々|移植元|原曲|以前|以降|かつて|だった|初出|移行済|まで「|ではな|でない|候補|と思われ|から選ば|各弾")
+_EVENT_NAME = re.compile(r"「([^」]{1,50})」[^。「]{0,14}最終解禁|([A-Za-z][\w '&\-]{1,40}?)\s*(?:\([^)]*\))?\s*(?:の)?\s*最終解禁")
+
+
+def from_bemaniwiki_finals(log=lambda *_: None, progress=lambda d, t, m: None) -> list[dict]:
+    from bs4 import BeautifulSoup
+
+    from .sources import bemaniwiki as bw
+    pages = [p for p in dict.fromkeys(bw.search("最終解禁"))
+             if series_of(p.split("/")[0]) in EVENT_SERIES and "雑記" in p]
+    other_series = {k: pat for k, _n, pat in SERIES}
+    items = []
+    for i, p in enumerate(pages, 1):
+        progress(i, len(pages), "Reading BEMANIWiki notes")
+        try:
+            html = net.fetch(bw.BASE, params={"cmd": "read", "page": p}, browser=True)
+        except Exception:
+            continue
+        body = BeautifulSoup(html, "lxml").select_one("#body")
+        if not body:
+            continue
+        version = p.split("/")[0]
+        ser = series_of(version)
+        for li in body.select("li"):
+            strong = li.find("strong", recursive=False)
+            if not strong:
+                continue
+            title = strong.get_text(" ", strip=True)
+            head = "".join(t for t in li.contents if isinstance(t, str)).strip()
+            artist = re.sub(r"^\s*/\s*", "", head).strip()
+            for c in li.select("ul li"):
+                own = c.find(string=True, recursive=False) or ""
+                text = (c.get_text(" ", strip=True) if not c.find("ul") else own).strip()
+                for sent in re.split(r"(?<=。)", text):
+                    if not _FINAL.search(sent) or _HISTORY.search(sent):
+                        continue
+                    if any(k != ser and re.search(pat, sent, re.I) for k, pat in other_series.items()):
+                        continue  # talks about another game
+                    m = _EVENT_NAME.search(sent)
+                    event = (m.group(1) or m.group(2) or "").strip() if m else ""
+                    items.append({"title": title, "page": title, "version": version, "series": ser,
+                                  "role": "EVENT FINAL UNLOCK", "artist": artist, "event": event,
+                                  "sentence": sent.strip()[:200], "url": bw.page_url(p), "source": "BEMANIWiki"})
+                    break
+    uniq = {}
+    for it in items:
+        uniq.setdefault((norm(it["title"]), it["version"]), it)
+    log(f"BEMANIWiki: {len(uniq)} event final unlocks in {len(pages)} pages")
+    return list(uniq.values())
+
+
 # ---------------------------------------------------------------- build / store
 
 def build(log=lambda *_: None, progress=lambda d, t, m: None) -> dict:
@@ -334,8 +392,10 @@ def build(log=lambda *_: None, progress=lambda d, t, m: None) -> dict:
             merged[same[0]].setdefault("sentence2", t["sentence"])
             continue
         merged[k] = t
-    # BEMANIWiki commentary was tried for SDVX / jubeat / NOSTALGIA, but its "ボス曲" notes mostly
-    # describe bosses of *other* games (Taiko, maimai, Parodius…), so it is not used as a source.
+    # BEMANIWiki "ボス曲" notes mostly describe bosses of *other* games, so they are not used; for series
+    # without EXTRA STAGE the event final unlocks stand in for bosses.
+    for b in from_bemaniwiki_finals(log, progress):
+        merged.setdefault((norm(b["title"]), b["version"], b["role"]), b)
     items = list(merged.values())
     for it in items:
         v = versions.get(it["version"]) or {}
