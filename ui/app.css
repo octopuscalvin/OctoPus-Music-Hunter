@@ -480,3 +480,65 @@ tr:hover .ibtn.add, .ibtn.add:focus-visible { opacity: 1; }
 .sp:hover { background: var(--overlay); }
 .sp b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .sp span { color: var(--text-4); font-size: 11px; font-family: var(--mono); }
+
+/* ---------------------------------------------------------------- mode switch + Library */
+.top-right { display: flex; align-items: center; gap: 14px; }
+.lib { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: var(--gap); min-height: 0; overflow: hidden; }
+.lib-side { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overflow-x: hidden; }
+.lib-side .tile-head { margin-bottom: 0; }
+.lib-roots { display: grid; gap: 4px; }
+.lib-root { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; padding: 6px 8px 6px 10px; border-radius: 9px; background: var(--overlay); border: 1px solid var(--hair); }
+.lib-root span { font-family: var(--mono); font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.lib-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.lib-scanned { font-size: 11px; margin-left: auto; }
+.lib-seg { align-self: flex-start; }
+.lib-pane { display: grid; gap: 10px; align-content: start; }
+.lib-search { display: flex; gap: 6px; }
+.lib-search input { flex: 1; min-width: 0; height: 30px; border-radius: 9px; background: var(--overlay); border: 1px solid var(--hair); padding: 0 10px; outline: none; }
+.lib-search input:focus { border-color: var(--hair-3); }
+.lib-pane select { height: 30px; border-radius: 9px; background: var(--tile-3); border: 1px solid var(--hair); padding: 0 8px; color: var(--text); outline: none; }
+.profiles { display: grid; gap: 4px; }
+.profile { text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--hair); background: transparent; cursor: pointer; display: grid; gap: 2px; transition: background .15s, border-color .15s; }
+.profile:hover { background: var(--overlay); }
+.profile.on { border-color: rgba(243, 180, 201, .45); background: var(--pink-wash); }
+.profile b { font-weight: 600; }
+.profile span { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aliases { display: flex; flex-wrap: wrap; gap: 4px; }
+.alias { font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--hair-2); color: var(--text-2); }
+.alias.amb { border-style: dashed; color: var(--text-3); }
+.alias.grp { color: var(--silver); }
+.small { font-size: 11.5px; margin: 0; }
+.lib-main { display: flex; flex-direction: column; padding: 14px 0 0; }
+.lib-empty { padding: 40px 24px; text-align: center; }
+.lib-table td { max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-table td.why { color: var(--text-3); font-size: 11.5px; max-width: 360px; }
+.conf-tag { display: inline-block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--hair-2); }
+.conf-tag.sure { color: var(--text); border-color: rgba(255, 255, 255, .35); }
+.conf-tag.likely { color: var(--silver); }
+.conf-tag.check { color: var(--warn); border-color: rgba(227, 179, 122, .4); }
+.lib-table tr.unsel td:not(.chk):not(.pl) { opacity: .45; }
+.lib-table tr.dupe td.title::after { content: "duplicate"; margin-left: 6px; font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-4); }
+.lib-table .grp-row td { background: var(--tile); color: var(--text-3); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; padding: 12px 10px 6px; border-bottom-color: var(--hair-2); }
+.missing-box { margin: 14px 16px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--hair-2); color: var(--text-3); font-size: 12px; }
+.missing-box b { color: var(--text-2); font-weight: 600; }
+
+.modal { position: fixed; inset: 0; z-index: 65; display: grid; place-items: center; background: rgba(11, 12, 13, .6); backdrop-filter: blur(6px); }
+.modal-card { width: 460px; max-width: calc(100vw - 32px); max-height: calc(100vh - 60px); overflow: auto; background: var(--tile-2); border: 1px solid var(--hair-2); border-radius: 18px; padding: 20px 22px; display: grid; gap: 12px; box-shadow: 0 30px 80px -30px #000; animation: toast-in .35s var(--spring); }
+.modal-card.wide { width: 760px; }
+.modal-card h3 { margin: 0; font: 600 17px var(--font-display); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.copy-sum { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--hair); border: 1px solid var(--hair); border-radius: 12px; overflow: hidden; }
+.copy-sum div { background: var(--tile-2); padding: 9px 11px; }
+.copy-sum .k { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+.copy-sum .v { font-size: 13.5px; margin-top: 2px; }
+.copy-sum .v.bad { color: var(--err); }
+.boss-add { display: grid; grid-template-columns: 1.3fr 1fr 1.4fr auto auto; gap: 6px; }
+.boss-add input, .boss-add select { height: 30px; border-radius: 8px; border: 1px solid var(--hair-2); background: var(--overlay); padding: 0 8px; outline: none; color: var(--text); min-width: 0; }
+.boss-add select { background: var(--tile-3); }
+.boss-list { display: grid; gap: 1px; max-height: 50vh; overflow: auto; border-top: 1px solid var(--hair); }
+.bl-ver { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); padding: 10px 4px 4px; }
+.bl-item { display: grid; grid-template-columns: 1fr 150px auto; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 8px; font-size: 12.5px; }
+.bl-item:hover { background: var(--overlay); }
+.bl-item span { color: var(--text-3); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bl-item b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bl-item .you { color: var(--pink); }

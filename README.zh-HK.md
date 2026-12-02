@@ -50,6 +50,22 @@ Hunt tile 下面兩粒掣：綠色 **Spotify**、紅色 **Apple Music**。撳落
 - **Apple Music**：用公開嘅 iTunes Search API，唔使登入；先搵日本 store（保留日文名）再搵美國 store。
 - **Spotify**：Spotify 只會畀已登記嘅 app 攞專輯資料。免費：去 [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) → Create app（Redirect URI 填 `http://127.0.0.1`，剔 Web API）→ 將 Client ID 同 Client Secret 貼入 Spotify 掣隔離個鎖匙掣。只會儲喺你部機。未設定之前，Spotify 掣會帶你去 open.spotify.com 搜尋。
 
+## Library（成個收藏）
+
+右上角揀 **Library**：
+
+- 第一次撳 **Rescan**，將整個音樂 folder 建立索引。之後只會重讀有改過嘅檔案，原檔唔會被修改。
+- **作曲家**：打作曲家或者任何化名（例如 `dj TAKA`）。app 會讀 RemyWiki 嘅化名表同 BEMANI 歌曲表，搵晒你收藏入面所有相關嘅歌。
+  - 每首會分「Sure / Likely / Check」三級，並寫明用咗邊個化名、負責咩角色。
+  - 「TAKA」「M」呢類短化名，一定要歌名都對得上先算數。
+- **IIDX boss 曲**：EXTRA STAGE、ONE MORE EXTRA STAGE、EXTRA CHALLENGE 同活動 boss，資料來自 RemyWiki 各版本頁同歌曲 Trivia。
+  - 可以按版本同角色篩選。
+  - **Edit list** 可以刪除錯嘅、手動加漏咗嘅（1st–6th style RemyWiki 冇結構化資料，要自己補）。
+- 結果表：
+  - **Export Excel**：一撳即刻問你儲存位置；
+  - **Add to playlist**：加入播放清單；
+  - **Copy to drive…**：先顯示大小同目的地剩餘空間，「One per song」會每首只揀一個檔案（無損優先），有三種 folder 排列，完成後寫 `.m3u8`。**只會複製，唔會移動或刪除原檔。**
+
 ## 播放器
 
 - 表最左邊每首歌有 ▶（即播）同 ＋（加入 playlist）。

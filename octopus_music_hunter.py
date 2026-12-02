@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import os
 import subprocess
 import sys
 import threading
+import time
 import traceback
 import webbrowser
 from pathlib import Path
@@ -17,6 +19,7 @@ from hunter import APP_NAME, APP_VERSION, net
 from hunter import tags as T
 from hunter.hunt import Hunter, build_proposal, local_proposal
 from hunter.library import image_to_data_url, scan_album
+from hunter import boss, composer, exporter, libindex
 from hunter.player import PLAYABLE, AudioServer
 from hunter.sources import discogs, spotify
 
@@ -53,6 +56,10 @@ class Api:
         self._audio = AudioServer()
         self._mini = None
         self._quitting = False
+        self._tracks_cache = None
+        self._profiles: dict[str, dict] = {}
+        self._copy_plan = None
+        self._copy_cancel = False
 
     # ---------------------------------------------------------------- plumbing
     def _emit(self, ev: dict) -> None:
@@ -188,6 +195,194 @@ class Api:
             lines.append(i["path"])
         Path(dest).write_text("\n".join(lines) + "\n", "utf-8")
         return {"ok": True, "path": dest}
+
+    # ---------------------------------------------------------------- Library: index, composers, boss songs
+    DEFAULT_ROOT = r"E:\OctoPus Music Collection\ALBUM + OST BEMANI Related"
+    ROW_KEYS = ("path", "root", "title", "artist", "albumartist", "album", "composer", "ext", "size", "lossless",
+                "length", "bitrate", "confidence", "reason", "alias", "role", "game", "song_credit",
+                "boss_version", "boss_role", "boss_title", "sentence", "boss_url", "event")
+
+    def _lib_roots(self) -> list[str]:
+        roots = self.settings.get("library_roots")
+        if roots is None:
+            roots = [self.DEFAULT_ROOT] if os.path.isdir(self.DEFAULT_ROOT) else []
+        return roots
+
+    def _rows_out(self, rows: list[dict]) -> list[dict]:
+        return [{k: r.get(k) for k in self.ROW_KEYS if k in r} for r in rows]
+
+    def lib_state(self):
+        st = libindex.stats()
+        b = boss.load()
+        return {"ok": True, **st, "configured_roots": self._lib_roots(),
+                "last_scan": self.settings.get("library_scanned", ""),
+                "boss_built": b.get("built", ""), "boss_count": len(boss.entries(b))}
+
+    def lib_add_root(self):
+        r = self.pick_folder()
+        if not r.get("ok"):
+            return r
+        roots = self._lib_roots()
+        if r["path"] not in roots:
+            roots.append(r["path"])
+        self.settings["library_roots"] = roots
+        save_settings(self.settings)
+        return {"ok": True, "roots": roots}
+
+    def lib_remove_root(self, path: str):
+        self.settings["library_roots"] = [p for p in self._lib_roots() if p != path]
+        save_settings(self.settings)
+        return {"ok": True, "roots": self.settings["library_roots"]}
+
+    def lib_scan(self):
+        roots = [r for r in self._lib_roots() if os.path.isdir(r)]
+        if not roots:
+            return {"ok": False, "error": "Add a music folder first."}
+        if not self._busy.acquire(blocking=False):
+            return {"ok": False, "error": "Something else is running."}
+        try:
+            res = libindex.scan(roots, progress=lambda d, t, m: self._emit({"type": "lib", "done": d, "total": t, "file": m}))
+            self._tracks_cache = None
+            self.settings["library_scanned"] = time.strftime("%Y-%m-%d %H:%M")
+            save_settings(self.settings)
+            return res
+        except Exception as e:
+            return self._err(e)
+        finally:
+            self._busy.release()
+
+    def _all_tracks(self) -> list[dict]:
+        if self._tracks_cache is None:
+            self._tracks_cache = libindex.all_tracks()
+        return self._tracks_cache
+
+    def composer_find(self, query: str):
+        try:
+            profs = composer.find_profiles(query, log=lambda m: self._emit({"type": "log", "msg": m, "stage": "", "state": "info"}))
+        except Exception as e:
+            return self._err(e)
+        for p in profs:
+            self._profiles[p["page"]] = p
+        return {"ok": True, "profiles": [{"page": p["page"], "url": p["url"], "aliases": [a["name"] for a in p["aliases"]],
+                                          "songs": len(p["songs"])} for p in profs]}
+
+    def composer_match(self, page: str):
+        try:
+            prof = self._profiles.get(page) or composer.load_profile(page)
+            if not prof:
+                return {"ok": False, "error": f"No RemyWiki artist page for “{page}”."}
+            rows = composer.match_library(self._all_tracks(), prof)
+            return {"ok": True, "page": page, "url": prof["url"], "aliases": prof["aliases"],
+                    "song_count": len(prof["songs"]), "rows": self._rows_out(rows)}
+        except Exception as e:
+            return self._err(e)
+
+    def boss_build(self):
+        if not self._busy.acquire(blocking=False):
+            return {"ok": False, "error": "Something else is running."}
+        try:
+            d = boss.build(log=lambda m: self._emit({"type": "log", "msg": m, "stage": "", "state": "info"}),
+                           progress=lambda a, t, m: self._emit({"type": "lib", "done": a, "total": t, "file": m}))
+            return {"ok": True, "built": d["built"], "count": len(boss.entries(d))}
+        except Exception as e:
+            return self._err(e)
+        finally:
+            self._busy.release()
+
+    def boss_items(self):
+        d = boss.load()
+        return {"ok": True, "built": d.get("built", ""), "items": boss.entries(d)}
+
+    def boss_match(self):
+        try:
+            items = boss.entries()
+            if not items:
+                return {"ok": False, "needs_build": True, "error": "Build the boss list first."}
+            rows = boss.match_library(self._all_tracks(), items)
+            found = {(r["boss_title"], r["boss_version"], r["boss_role"]) for r in rows}
+            missing = [i for i in items if (i["title"], i["version"], i["role"]) not in found]
+            return {"ok": True, "rows": self._rows_out(rows), "missing": missing,
+                    "versions": sorted({i["version"] for i in items}, key=boss.version_order)}
+        except Exception as e:
+            return self._err(e)
+
+    def boss_remove(self, item):
+        d = boss.load()
+        if item.get("source") == "You":
+            d["added"] = [a for a in d.get("added", []) if not (a["title"] == item["title"] and a["version"] == item["version"] and a["role"] == item["role"])]
+        else:
+            d.setdefault("removed", []).append({k: item[k] for k in ("title", "version", "role")})
+        boss.save(d)
+        return {"ok": True}
+
+    def boss_add(self, title: str, version: str, role: str, artist: str = ""):
+        title, version = (title or "").strip(), (version or "").strip()
+        if not title or not version:
+            return {"ok": False, "error": "Title and version are needed."}
+        d = boss.load()
+        d.setdefault("added", []).append({"title": title, "version": version, "role": role or "EXTRA STAGE",
+                                          "artist": artist.strip(), "sentence": "Added by you.", "url": ""})
+        boss.save(d)
+        return {"ok": True}
+
+    def lib_export(self, name: str, mode: str, rows):
+        """Ask where to save right away, then write the Excel sheet."""
+        try:
+            res = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename=f"{exporter.safe_name(name)}.xlsx",
+                                                  file_types=("Excel workbook (*.xlsx)",))
+        except Exception as e:
+            return self._err(e)
+        if not res:
+            return {"ok": False, "cancelled": True}
+        dest = res if isinstance(res, str) else res[0]
+        if not dest.lower().endswith(".xlsx"):
+            dest += ".xlsx"
+        common = [("title", "Title", 38), ("artist", "Artist", 30), ("album", "Album", 36)]
+        if mode == "boss":
+            cols = [("boss_version", "Version", 30), ("boss_role", "Boss role", 22)] + common + [
+                ("confidence", "Match", 9), ("sentence", "Source", 60)]
+        else:
+            cols = common + [("alias", "Matched alias", 20), ("role", "Role", 22), ("game", "First game", 30),
+                             ("confidence", "Match", 9), ("reason", "Why", 26)]
+        cols += [("ext", "Format", 8), ("length", "Seconds", 9), ("size", "Bytes", 12), ("path", "File", 90)]
+        try:
+            exporter.export_xlsx(dest, name, cols, rows, info=[("Made by", APP_NAME), ("Sheet", name),
+                                                                ("Songs", str(len(rows))), ("Saved", time.strftime("%Y-%m-%d %H:%M"))])
+            return {"ok": True, "path": dest}
+        except PermissionError:
+            return {"ok": False, "error": "That file is open in Excel. Close it and try again."}
+        except Exception as e:
+            return self._err(e)
+
+    def lib_copy_plan(self, rows, layout: str = "keep", group_key: str = "", do_dedupe: bool = True, dest: str = ""):
+        if not dest:
+            r = self.pick_folder()
+            if not r.get("ok"):
+                return r
+            dest = r["path"]
+        try:
+            self._copy_plan = exporter.plan_copy(rows, dest, layout, group_key, do_dedupe)
+            p = self._copy_plan
+            return {"ok": True, **{k: v for k, v in p.items() if k != "items"},
+                    "sample": [i["dst"] for i in p["items"][:4]]}
+        except Exception as e:
+            return self._err(e)
+
+    def lib_copy_run(self, name: str):
+        if not self._copy_plan:
+            return {"ok": False, "error": "No copy plan."}
+        self._copy_cancel = False
+        try:
+            res = exporter.run_copy(self._copy_plan, name,
+                                    progress=lambda d, t, m: self._emit({"type": "copy", "done": d, "total": t, "file": m}),
+                                    cancel=lambda: self._copy_cancel)
+            return res
+        except Exception as e:
+            return self._err(e)
+
+    def lib_copy_cancel(self):
+        self._copy_cancel = True
+        return {"ok": True}
 
     # ---------------------------------------------------------------- mini player
     # The mini window is a remote: audio stays in the (hidden) main window.

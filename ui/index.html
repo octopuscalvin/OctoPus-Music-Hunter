@@ -19,7 +19,10 @@
       <button class="btn sm ghost" id="btnReload" title="Reload folder (F5)" disabled><svg data-icon="rotate"></svg></button>
       <button class="btn sm" id="btnOpen"><svg data-icon="folder"></svg>Open folder</button>
     </div>
-    <div class="eyebrow" id="eyebrow">Tag Hunter · v1.0</div>
+    <div class="top-right">
+      <div class="seg" id="modeSeg"><span class="thumb"></span><button data-v="album" class="on">Album</button><button data-v="library">Library</button></div>
+      <div class="eyebrow" id="eyebrow">Tag Hunter · v1.0</div>
+    </div>
   </header>
 
   <main class="bento" id="bento">
@@ -130,6 +133,54 @@
     </section>
   </main>
 
+  <!-- Library: whole-collection search by composer (all aliases) or IIDX boss songs -->
+  <main class="lib" id="lib" hidden>
+    <aside class="tile lib-side">
+      <div class="tile-head"><h2>Library</h2><span class="eyebrow" id="libCount"></span></div>
+      <div class="lib-roots" id="libRoots"></div>
+      <div class="lib-row">
+        <button class="btn sm" id="libScan"><svg data-icon="rotate"></svg>Rescan</button>
+        <button class="btn sm ghost" id="libAddRoot"><svg data-icon="folder"></svg>Add folder</button>
+        <span class="muted lib-scanned" id="libScanned"></span>
+      </div>
+      <div class="seg lib-seg" id="libSeg"><span class="thumb"></span><button data-v="composer" class="on">Composer</button><button data-v="boss">IIDX boss songs</button></div>
+
+      <div class="lib-pane" id="paneComposer">
+        <div class="field"><label for="cQuery">Composer or any alias</label>
+          <div class="lib-search"><input id="cQuery" placeholder="e.g. Takayuki Ishikawa, dj TAKA, NAOKI" spellcheck="false"><button class="btn primary sm" id="cGo"><svg data-icon="search"></svg>Find</button></div>
+        </div>
+        <div class="profiles" id="cProfiles"></div>
+        <div class="aliases" id="cAliases"></div>
+      </div>
+
+      <div class="lib-pane" id="paneBoss" hidden>
+        <div class="field"><label for="bVersion">Version</label><select id="bVersion"><option value="">All versions</option></select></div>
+        <div class="field"><label>Boss role</label><div class="chips" id="bRoles"></div></div>
+        <div class="lib-row">
+          <button class="btn sm" id="bShow"><svg data-icon="search"></svg>Find in library</button>
+          <button class="btn sm ghost" id="bBuild" title="Rebuild the list from RemyWiki"><svg data-icon="rotate"></svg>Update list</button>
+          <button class="btn sm ghost" id="bManage"><svg data-icon="listMusic"></svg>Edit list</button>
+        </div>
+        <p class="muted small" id="bInfo"></p>
+      </div>
+    </aside>
+
+    <section class="tile lib-main">
+      <div class="tracks-bar">
+        <h2 id="libTitle">Results</h2>
+        <span class="count" id="libResCount"></span>
+        <div class="chips" id="libConf"></div>
+        <div class="save-zone">
+          <label class="switch" title="When the same song exists more than once, keep only one: lossless first"><input type="checkbox" id="libDedupe" checked><span class="track"></span>One per song (lossless first)</label>
+          <button class="btn sm" id="libQueue" disabled><svg data-icon="listPlus"></svg>Add to playlist</button>
+          <button class="btn sm" id="libCopy" disabled><svg data-icon="download"></svg>Copy to drive…</button>
+          <button class="btn primary" id="libExport" disabled><svg data-icon="save"></svg><span>Export Excel</span></button>
+        </div>
+      </div>
+      <div class="table-wrap" id="libTable"><div class="lib-empty muted">Pick a composer or the IIDX boss songs on the left. Results from your whole library show here.</div></div>
+    </section>
+  </main>
+
   <section class="player" id="player" hidden aria-label="Player">
     <div class="pl-art" id="plArt"></div>
     <div class="pl-meta"><b id="plTitle">—</b><span id="plSub"></span></div>
@@ -167,8 +218,40 @@
     <b id="loaderTitle">Reading tags</b>
     <span id="loaderSub"></span>
     <div class="lbar"><i id="loaderBar"></i></div>
+    <button class="btn sm ghost" id="loaderCancel" hidden>Cancel</button>
+  </div>
+</div>
+
+<div class="modal" id="copyModal" hidden role="dialog" aria-modal="true" aria-labelledby="copyTitle">
+  <div class="modal-card">
+    <h3 id="copyTitle">Copy to another drive</h3>
+    <div class="copy-sum" id="copySum"></div>
+    <div class="field"><label>Folder layout</label>
+      <div class="seg" id="copyLayout"><span class="thumb"></span><button data-v="keep" class="on">Keep folders</button><button data-v="flat">One folder</button><button data-v="group">By group</button></div>
+    </div>
+    <p class="muted small" id="copySample"></p>
+    <p class="muted small">Files are only copied. Nothing in your library is moved or deleted.</p>
+    <div class="modal-actions"><button class="btn ghost" id="copyCancel">Cancel</button><button class="btn primary" id="copyGo">Start copying</button></div>
+  </div>
+</div>
+
+<div class="modal" id="bossModal" hidden role="dialog" aria-modal="true" aria-labelledby="bossTitle">
+  <div class="modal-card wide">
+    <h3 id="bossTitle">IIDX boss list</h3>
+    <p class="muted small">Built from RemyWiki. Remove wrong entries, or add songs it missed (for example 1st–6th style). Your changes are kept when the list is updated.</p>
+    <div class="boss-add">
+      <input id="baTitle" placeholder="Song title" spellcheck="false">
+      <input id="baArtist" placeholder="Artist (optional)" spellcheck="false">
+      <input id="baVersion" placeholder="Version, e.g. beatmania IIDX 3rd style" spellcheck="false" list="versionList">
+      <select id="baRole"><option>EXTRA STAGE</option><option>ONE MORE EXTRA STAGE</option><option>EXTRA CHALLENGE</option><option>BOSS</option></select>
+      <button class="btn sm" id="baAdd">Add</button>
+    </div>
+    <datalist id="versionList"></datalist>
+    <div class="boss-list" id="bossList"></div>
+    <div class="modal-actions"><button class="btn primary" id="bossDone">Done</button></div>
   </div>
 </div>
 <script src="app.js"></script>
+<script src="library.js"></script>
 </body>
 </html>

@@ -17,6 +17,10 @@ A Windows desktop app for tidying game-music and BEMANI album folders. Point it 
 - **File-name fixes**: missing titles and track numbers are filled from file names (`01-Vivid Theory.aiff` → *Vivid Theory*), and ID3v1-truncated titles are completed.
 - **Manual Update mode**: spreadsheet-style editing with drag-select, Ctrl+A / C / V, paste from Excel, find & replace, number 1…n, title from file name and undo.
 - **Player**: ▶ on any row plays it next; + adds to the playlist. Playlists mix albums (they store paths), can be saved, and import / export `.m3u8`. Shuffle, repeat and Windows media keys are supported. AIFF is converted to WAV on the fly for playback.
+- **Library mode** (whole collection, indexed once into SQLite, then refreshed incrementally):
+  - **Composer search**: type a composer or any alias (e.g. *dj TAKA*). The app reads the composer's RemyWiki page, collects every alias (Takayuki Ishikawa has 40+: D.J.SETUP, D.J.Amuro, Lion MUSASHI, iconoclasm, …) and their BEMANI song list, then finds every matching file. Each match is rated *Sure* / *Likely* / *Check*. Short aliases such as "TAKA" or "M" only count when the song title also matches.
+  - **beatmania IIDX boss songs**: EXTRA STAGE, ONE MORE EXTRA STAGE, EXTRA CHALLENGE and event bosses, compiled from RemyWiki version pages and song trivia. You can filter by version and role, and remove or add entries yourself (1st–6th style aren't covered by RemyWiki's structured lists).
+  - **Results sheet**: export to Excel (it asks where to save straight away), add to the playlist, or **copy to another drive**. The copy shows a size and free-space check first, can keep one file per song (lossless first), offers three folder layouts, writes a `.m3u8`, and never moves or deletes originals.
 - Tag read/write: FLAC, MP3, M4A/AAC, OGG/Opus, APE, WavPack, WAV/AIFF (ID3). WMA is read-only.
 
 ## Run

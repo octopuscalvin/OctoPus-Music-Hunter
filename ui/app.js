@@ -123,7 +123,7 @@ function showLoader(title, sub = '') {
   $('#loader').classList.add('on');
 }
 function updateLoader(done, total, file) {
-  $('#loaderSub').textContent = total ? `${done} / ${total}${file ? ' · ' + file : ''}` : 'Looking for audio files…';
+  $('#loaderSub').textContent = total ? `${done.toLocaleString()} / ${total.toLocaleString()}${file ? ' · ' + file : ''}` : (file || 'Looking for audio files…');
   $('#loaderBar').style.width = (total ? Math.round(done / total * 100) : 0) + '%';
 }
 function hideLoader() { $('#loader').classList.remove('on'); }
@@ -475,7 +475,7 @@ window.__hunterEvent = ev => {
     S.log.push(ev);
     if (S.side === 'log') renderSide();
     $('#footLeft').textContent = ev.msg;
-  } else if (ev.type === 'scan') {
+  } else if (ev.type === 'scan' || ev.type === 'lib' || ev.type === 'copy') {
     updateLoader(ev.done, ev.total, ev.file);
   } else if (ev.type === 'save') {
     updateLoader(Math.min(ev.done + (ev.file ? 1 : 0), ev.total), ev.total, ev.file);
@@ -927,22 +927,24 @@ function queueChanged() {
 }
 
 // Play button in the table: plays now and places the song right after the current one.
-function playNow(t) {
-  if (!canPlay(t.path)) { toast(`${t.ext.toUpperCase()} can't be played`, 'Supported: MP3, FLAC, M4A/AAC, OGG/Opus, WAV, AIFF'); return; }
-  if (t.path === curPath()) { togglePlay(); return; }
-  const it = itemFromTrack(t);
-  const at = P.items.findIndex(x => x.path === t.path);
+function playNow(t) { playItem(itemFromTrack(t), t.ext); }
+// any {path, title, artist, album, length}: plays now, placed right after the current song
+function playItem(it, ext = extOf(it.path)) {
+  if (!canPlay(it.path)) { toast(`${String(ext).toUpperCase()} can't be played`, 'Supported: MP3, FLAC, M4A/AAC, OGG/Opus, WAV, AIFF'); return; }
+  if (it.path === curPath()) { togglePlay(); return; }
+  const at = P.items.findIndex(x => x.path === it.path);
   if (at >= 0) { P.items.splice(at, 1); if (at < P.index) P.index--; }
   const pos = P.index >= 0 ? P.index + 1 : P.items.length;
   P.items.splice(pos, 0, it);
   P.index = pos;
   startCurrent();
 }
-function addToQueue(tracks) {
+function addToQueue(tracks) { addItems(tracks.map(itemFromTrack)); }
+function addItems(items) {
   let n = 0;
-  for (const t of tracks) {
-    if (!canPlay(t.path) || P.items.some(x => x.path === t.path)) continue;
-    P.items.push(itemFromTrack(t)); n++;
+  for (const it of items) {
+    if (!canPlay(it.path) || P.items.some(x => x.path === it.path)) continue;
+    P.items.push(it); n++;
   }
   if (P.index < 0 && P.items.length) P.index = 0;
   queueChanged();
