@@ -143,7 +143,7 @@
         <button class="btn sm ghost" id="libAddRoot"><svg data-icon="folder"></svg>Add folder</button>
         <span class="muted lib-scanned" id="libScanned"></span>
       </div>
-      <div class="seg lib-seg" id="libSeg"><span class="thumb"></span><button data-v="composer" class="on">Composer</button><button data-v="boss">IIDX boss songs</button></div>
+      <div class="seg lib-seg" id="libSeg"><span class="thumb"></span><button data-v="composer" class="on">Composer</button><button data-v="boss">Boss songs</button><button data-v="series">Series</button></div>
 
       <div class="lib-pane" id="paneComposer">
         <div class="field"><label for="cQuery">Composer or any alias</label>
@@ -154,6 +154,7 @@
       </div>
 
       <div class="lib-pane" id="paneBoss" hidden>
+        <div class="field"><label for="bSeries">Game series</label><select id="bSeries"><option value="">All series</option></select></div>
         <div class="field"><label for="bVersion">Version</label><select id="bVersion"><option value="">All versions</option></select></div>
         <div class="field"><label>Boss role</label><div class="chips" id="bRoles"></div></div>
         <div class="lib-row">
@@ -163,6 +164,18 @@
         </div>
         <p class="muted small" id="bInfo"></p>
       </div>
+
+      <div class="lib-pane" id="paneSeries" hidden>
+        <div class="field"><label for="sQuery">Song series</label>
+          <div class="lib-search"><input id="sQuery" placeholder="Filter, e.g. MAX, PARANOiA, Orion, Fairy" spellcheck="false"></div>
+        </div>
+        <div class="lib-row">
+          <button class="btn sm ghost" id="sBuild" title="Rebuild the series list from RemyWiki"><svg data-icon="rotate"></svg>Update series list</button>
+          <span class="muted small" id="sInfo"></span>
+        </div>
+        <div class="series-list" id="sList"></div>
+        <p class="muted small">Not listed? Run any search, then press <b>Deep check</b>: it reads each song's RemyWiki page and shows every series it belongs to.</p>
+      </div>
     </aside>
 
     <section class="tile lib-main">
@@ -170,14 +183,16 @@
         <h2 id="libTitle">Results</h2>
         <span class="count" id="libResCount"></span>
         <div class="chips" id="libConf"></div>
+        <select id="libSeriesFilter" class="lib-filter" hidden title="Filter by song series (from Deep check)"></select>
         <div class="save-zone">
+          <button class="btn sm ghost" id="libDeep" disabled title="Read every result's RemyWiki page: song series, first game, BPM"><svg data-icon="scan"></svg>Deep check</button>
           <label class="switch" title="When the same song exists more than once, keep only one: lossless first"><input type="checkbox" id="libDedupe" checked><span class="track"></span>One per song (lossless first)</label>
           <button class="btn sm" id="libQueue" disabled><svg data-icon="listPlus"></svg>Add to playlist</button>
           <button class="btn sm" id="libCopy" disabled><svg data-icon="download"></svg>Copy to drive…</button>
           <button class="btn primary" id="libExport" disabled><svg data-icon="save"></svg><span>Export Excel</span></button>
         </div>
       </div>
-      <div class="table-wrap" id="libTable"><div class="lib-empty muted">Pick a composer or the IIDX boss songs on the left. Results from your whole library show here.</div></div>
+      <div class="table-wrap" id="libTable"><div class="lib-empty muted">Pick a composer, boss songs or a song series on the left. Results from your whole library show here.</div></div>
     </section>
   </main>
 
@@ -237,9 +252,10 @@
 
 <div class="modal" id="bossModal" hidden role="dialog" aria-modal="true" aria-labelledby="bossTitle">
   <div class="modal-card wide">
-    <h3 id="bossTitle">IIDX boss list</h3>
-    <p class="muted small">Built from RemyWiki. Remove wrong entries, or add songs it missed (for example 1st–6th style). Your changes are kept when the list is updated.</p>
+    <h3 id="bossTitle">Boss list</h3>
+    <p class="muted small">Built from RemyWiki. Remove wrong entries, or add songs it missed (for example IIDX 1st–6th style, SOUND VOLTEX, jubeat). Your changes are kept when the list is updated.</p>
     <div class="boss-add">
+      <select id="baSeries"></select>
       <input id="baTitle" placeholder="Song title" spellcheck="false">
       <input id="baArtist" placeholder="Artist (optional)" spellcheck="false">
       <input id="baVersion" placeholder="Version, e.g. beatmania IIDX 3rd style" spellcheck="false" list="versionList">

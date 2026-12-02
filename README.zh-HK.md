@@ -58,7 +58,10 @@ Hunt tile 下面兩粒掣：綠色 **Spotify**、紅色 **Apple Music**。撳落
 - **作曲家**：打作曲家或者任何化名（例如 `dj TAKA`）。app 會讀 RemyWiki 嘅化名表同 BEMANI 歌曲表，搵晒你收藏入面所有相關嘅歌。
   - 每首會分「Sure / Likely / Check」三級，並寫明用咗邊個化名、負責咩角色。
   - 「TAKA」「M」呢類短化名，一定要歌名都對得上先算數。
-- **IIDX boss 曲**：EXTRA STAGE、ONE MORE EXTRA STAGE、EXTRA CHALLENGE 同活動 boss，資料來自 RemyWiki 各版本頁同歌曲 Trivia。
+- 作曲家配對分四級：**Sure**（有作曲、歌名完全一樣）、**Arrangement**（只係編曲）、**Likely**（credit 有化名，或者係佢首歌嘅 remix）、**Check**。
+- **全系列 boss 曲**：IIDX、DDR、GITADORA／GF & DM、pop'n music、REFLEC BEAT、DANCERUSH，資料來自 RemyWiki 約 280 個版本頁同歌曲 Trivia。SOUND VOLTEX、jubeat 同 IIDX 1st–6th style 冇結構化資料，要自己加。
+- **歌曲系列**：例如 DDR 嘅 MAX、PARANOiA、TRIP MACHINE、Yvya 嘅 Constellation of Orion，資料來自 RemyWiki 嘅系列方塊同「part of … song series」句子。
+- **Deep check**：逐首讀返結果嘅 RemyWiki 頁（每次 40 頁，有 cache），加一欄「Series」同按系列篩選。
   - 可以按版本同角色篩選。
   - **Edit list** 可以刪除錯嘅、手動加漏咗嘅（1st–6th style RemyWiki 冇結構化資料，要自己補）。
 - 結果表：

@@ -532,7 +532,7 @@ tr:hover .ibtn.add, .ibtn.add:focus-visible { opacity: 1; }
 .copy-sum .k { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
 .copy-sum .v { font-size: 13.5px; margin-top: 2px; }
 .copy-sum .v.bad { color: var(--err); }
-.boss-add { display: grid; grid-template-columns: 1.3fr 1fr 1.4fr auto auto; gap: 6px; }
+.boss-add { display: grid; grid-template-columns: 1fr 1.3fr 1fr 1.4fr auto auto; gap: 6px; }
 .boss-add input, .boss-add select { height: 30px; border-radius: 8px; border: 1px solid var(--hair-2); background: var(--overlay); padding: 0 8px; outline: none; color: var(--text); min-width: 0; }
 .boss-add select { background: var(--tile-3); }
 .boss-list { display: grid; gap: 1px; max-height: 50vh; overflow: auto; border-top: 1px solid var(--hair); }
@@ -542,3 +542,7 @@ tr:hover .ibtn.add, .ibtn.add:focus-visible { opacity: 1; }
 .bl-item span { color: var(--text-3); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bl-item b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bl-item .you { color: var(--pink); }
+.conf-tag.arrangement { color: #d9c8f5; border-color: rgba(217, 200, 245, .35); }
+.series-list { display: grid; gap: 4px; max-height: 44vh; overflow-y: auto; }
+.lib-filter { height: 26px; max-width: 240px; border-radius: 8px; background: var(--tile-3); border: 1px solid var(--hair-2); color: var(--text); padding: 0 6px; font-size: 12px; outline: none; }
+.lib-seg button { padding: 0 9px; }

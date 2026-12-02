@@ -1,11 +1,13 @@
-"""beatmania IIDX boss-song list, compiled from RemyWiki song pages.
+"""Boss-song list for every BEMANI series, compiled from RemyWiki.
 
-RemyWiki has no single boss list: the facts live in each song's Trivia
-("X is the ONE MORE EXTRA STAGE of beatmania IIDX 7th style."). We full-text
-search a few phrasings, read every song page found, and keep sentences that say
-the song *is* an IIDX boss. Each entry keeps its source sentence so it can be
-checked, and the user's own additions / removals are stored separately so a
-refresh never overwrites them.
+Two sources, merged:
+  1. every arcade version page ("AC …"): songs listed under a boss category
+     (EXTRA STAGE, ONE MORE EXTRA STAGE, ENCORE / PREMIUM ENCORE STAGE, EXTRA EXCLUSIVE,
+     FINAL ROUND, Hidden Final Stage, …), tagged <small>EXTRA STAGE</small>, or inside a
+     named EXTRA STAGE system ("ARC SCORE is … EXTRA STAGE system");
+  2. song-page trivia sentences that say the song *is* a boss of a named version.
+Each entry keeps its source sentence. The user's own additions / removals are stored
+separately, so updating the list never overwrites them.
 """
 from __future__ import annotations
 
@@ -16,25 +18,71 @@ import time
 from . import net
 from .composer import _TRACKNO, title_keys
 from .sources import mediawiki as mw
-from .textutil import norm
+from .textutil import norm, parse_date
 
-STORE = net.app_dir() / "boss_iidx.json"
-QUERIES = ['"ONE MORE EXTRA STAGE"', '"EXTRA STAGE" beatmania IIDX', '"Extra Stage" IIDX',
-           '"EXTRA CHALLENGE"', 'boss beatmania IIDX', '"final boss" IIDX', '"LAST STAGE" IIDX']
-ROLES = [  # (regex, label) — first match wins
+STORE = net.app_dir() / "boss_all.json"
+OLD_STORE = net.app_dir() / "boss_iidx.json"
+
+# (key, display name, regex on a version title)
+SERIES = [
+    ("IIDX", "beatmania IIDX", r"beatmania IIDX"),
+    ("DDR", "DanceDanceRevolution", r"DanceDanceRevolution|\bDDR\b|Dancing Stage"),
+    ("popn", "pop'n music", r"pop'n music"),
+    ("SDVX", "SOUND VOLTEX", r"SOUND VOLTEX"),
+    ("GITADORA", "GITADORA / GuitarFreaks & DrumMania", r"GITADORA|GuitarFreaks|GUITARFREAKS|DrumMania|drummania"),
+    ("jubeat", "jubeat", r"jubeat"),
+    ("REFLEC", "REFLEC BEAT", r"REFLEC BEAT"),
+    ("DANCERUSH", "DANCERUSH STARDOM", r"DANCERUSH"),
+    ("NOSTALGIA", "NOSTALGIA", r"NOSTALGIA|ノスタルジア"),
+    ("bm", "beatmania (5-key)", r"^beatmania(?! IIDX)|beatmania III"),
+    ("other", "Other BEMANI", r"Dance Maniax|KEYBOARDMANIA|ParaParaParadise|MÚSECA|BeatStream|Dance aROUND|DANCE aROUND|Polaris Chord"),
+]
+SERIES_NAME = {k: n for k, n, _ in SERIES}
+
+
+def series_of(title: str) -> str:
+    for key, _name, pat in SERIES:
+        if re.search(pat, title or "", re.I):
+            return key
+    return ""
+
+
+# role label -> canonical role, first match wins (most specific first)
+ROLES = [
     (r"ONE MORE EXTRA STAGE", "ONE MORE EXTRA STAGE"),
+    (r"PREMIUM ENCORE", "PREMIUM ENCORE STAGE"),
+    (r"ENCORE EXTRA STAGE", "ENCORE EXTRA STAGE"),
+    (r"ENCORE STAGE|\bENCORE\b", "ENCORE STAGE"),
+    (r"EXTRA EXCLUSIVE", "EXTRA EXCLUSIVE"),
     (r"EXTRA CHALLENGE", "EXTRA CHALLENGE"),
-    (r"EXTRA STAGE", "EXTRA STAGE"),
+    (r"EXTRA ROUND", "EXTRA ROUND"),
+    (r"FINAL ROUND", "FINAL ROUND"),
+    (r"EXTRA RUSH", "EXTRA RUSH"),
+    (r"EXTRA STAGE|^EXTRA$|^EXTRA\b", "EXTRA STAGE"),
+    (r"LAST MUSIC", "LAST MUSIC"),
     (r"LAST STAGE", "LAST STAGE"),
+    (r"HIDDEN FINAL", "HIDDEN FINAL STAGE"),
+    (r"FINAL STAGE", "FINAL STAGE"),
     (r"(?:final|last|true|hidden|secret)\s+boss", "FINAL BOSS"),
     (r"\bboss(?:\s+song)?\b", "BOSS"),
 ]
+ROLE_ORDER = ["EXTRA STAGE", "ONE MORE EXTRA STAGE", "EXTRA CHALLENGE", "ENCORE STAGE", "PREMIUM ENCORE STAGE",
+              "ENCORE EXTRA STAGE", "EXTRA EXCLUSIVE", "EXTRA ROUND", "FINAL ROUND", "EXTRA RUSH", "LAST MUSIC",
+              "LAST STAGE", "FINAL STAGE", "HIDDEN FINAL STAGE", "FINAL BOSS", "BOSS"]
+ROLE_RANK = {lab: i for i, lab in enumerate(ROLE_ORDER)}
+_BOSS_LABEL = re.compile(r"EXTRA STAGE|ONE MORE|ENCORE|EXTRA EXCLUSIVE|EXTRA CHALLENGE|EXTRA ROUND|FINAL ROUND|EXTRA RUSH|"
+                         r"LAST MUSIC|LAST STAGE|HIDDEN FINAL|FINAL STAGE|^EXTRA$|\bboss\b", re.I)
+_NOT_BOSS_LABEL = re.compile(r"national final|championship|\bKAC\b|arena|\bBPL\b|course|online battle|ranking|unlock", re.I)
+_ROLE_WORDS = r"(?:ONE MORE EXTRA STAGE|PREMIUM ENCORE|ENCORE EXTRA STAGE|ENCORE STAGE|EXTRA EXCLUSIVE|EXTRA CHALLENGE|EXTRA ROUND|FINAL ROUND|EXTRA STAGE|LAST MUSIC|LAST STAGE|boss)"
 SUBJECT = re.compile(r"\b(?:is|was|are|were|serves as|served as|acts as|acted as|appears as|appeared as|became|functions as)\b"
-                     r"[^.]{0,60}?(?:ONE MORE EXTRA STAGE|EXTRA CHALLENGE|EXTRA STAGE|LAST STAGE|boss)", re.I)
+                     r"[^.]{0,60}?" + _ROLE_WORDS, re.I)
 NOT_BOSS = re.compile(r"\b(?:unlock|unlocked|unlocking|required|requirement|condition|clear(?:ing)?|play(?:ing)? on)\b", re.I)
+QUERIES = ['"ONE MORE EXTRA STAGE"', '"EXTRA STAGE"', '"Extra Stage" IIDX', '"EXTRA CHALLENGE"', '"ENCORE STAGE"',
+           '"PREMIUM ENCORE"', '"ENCORE EXTRA STAGE"', '"EXTRA EXCLUSIVE"', '"FINAL ROUND"', '"EXTRA ROUND"',
+           '"LAST MUSIC"', '"boss song"', '"final boss"', 'boss beatmania IIDX', '"Hidden Final"']
 
 
-def _search_all(q: str, cap: int = 1500) -> list[str]:
+def _search_all(q: str, cap: int = 2000) -> list[str]:
     out, off = [], 0
     while off < cap:
         try:
@@ -48,81 +96,8 @@ def _search_all(q: str, cap: int = 1500) -> list[str]:
     return out
 
 
-def _versions(raw_line: str) -> list[tuple[str, str]]:
-    """(link target, shown text) of IIDX version links in the raw wikitext line, in order."""
-    out = []
-    for m in mw._LINK.finditer(raw_line):
-        shown = mw.clean((m.group(2) or m.group(1)).strip())
-        if re.match(r"beatmania IIDX", shown, re.I):
-            out.append((m.group(1).strip(), shown))
-    return out
-
-
-def _display_title(text: str, title: str) -> list[str]:
-    names = [title]
-    m = re.search(r"^=\s*(.+?)\s*=\s*$", text, re.M)
-    if m:
-        names.append(mw.clean(m.group(1)))
-    return [norm(n) for n in names if norm(n)]
-
-
-def _is_about_song(sent: str, names: list[str]) -> bool:
-    """The sentence's subject (text before 'is/was/…') must be the song itself."""
-    m = re.match(r"(.{0,90}?)\b(?:is|was|are|were|serves as|served as|acts as|acted as|appears as|appeared as|became|functions as)\b", sent)
-    if not m:
-        return False
-    subj = norm(m.group(1))
-    if subj in ("it", "this song", "the song", "this", "this chart", "this remix"):
-        return True
-    return any(n and (n in subj or subj in n) for n in names) and len(subj) > 0
-
-
-def extract(title: str, text: str) -> list[dict]:
-    """Boss facts in one song page."""
-    names = _display_title(text, title)
-    found = []
-    for raw in text.splitlines():
-        if not re.search(r"EXTRA|boss|LAST STAGE", raw, re.I):
-            continue
-        line = mw.clean(raw.lstrip("*: "), br=" ")
-        if "IIDX" not in line:
-            continue
-        links = _versions(raw)
-        for sent in re.split(r"(?<=[.!?])\s+(?=[A-Z\"'(぀-鿿])", line):
-            if "IIDX" not in sent or not SUBJECT.search(sent):
-                continue
-            if NOT_BOSS.search(SUBJECT.search(sent).group(0)) or not _is_about_song(sent, names):
-                continue
-            role = next((lab for pat, lab in ROLES if re.search(pat, sent, re.I)), None)
-            if not role:
-                continue
-            # the version actually named in this sentence; longest first ("… 16 EMPRESS" over "beatmania IIDX")
-            here = sorted([l for l in links if l[1] in sent], key=lambda l: -len(l[1]))
-            if here:
-                target, version = here[0]
-            else:
-                m = re.search(r"beatmania IIDX(?:\s+\d+)?(?:\s+[^\s.,;()]+){0,4}?(?=\s+(?:on|in|from|and|for|as|It)\b|[.,;)']|$)", sent)
-                target, version = "", (m.group(0).strip() if m else "")
-            if target == "AC 1st style" or re.fullmatch(r"beatmania IIDX", version or "") and "1st" in sent:
-                version = "beatmania IIDX (1st style)"
-            if not re.search(r"\d|style|substream|\(1st", version or ""):
-                continue  # "the beatmania IIDX series", no specific version
-            found.append({"title": title, "version": version, "role": role, "sentence": sent.strip()})
-    # one entry per (version, role)
-    uniq = {}
-    for f in found:
-        uniq.setdefault((f["version"], f["role"]), f)
-    return list(uniq.values())
-
-
-# RemyWiki pages of every arcade beatmania IIDX version, in release order.
-IIDX_GAMES = ["AC 1st style", "AC substream", "AC 2nd style", "AC 3rd style", "AC 4th style", "AC 5th style",
-              "AC 6th style", "AC 7th style", "AC 8th style", "AC 9th style", "AC 10th style", "AC IIDX RED",
-              "AC HAPPY SKY", "AC DistorteD", "AC GOLD", "AC DJ TROOPERS", "AC EMPRESS", "AC SIRIUS",
-              "AC Resort Anthem", "AC Lincle", "AC tricoro", "AC SPADA", "AC PENDUAL", "AC copula", "AC SINOBUZ",
-              "AC CANNON BALLERS", "AC Rootage", "AC HEROIC VERSE", "AC BISTROVER", "AC CastHour", "AC RESIDENT",
-              "AC EPOLIS", "AC Pinky Crush", "AC Sparkle Shower"]
-_BOSS_LABEL = re.compile(r"ONE MORE EXTRA STAGE|EXTRA CHALLENGE|EXTRA STAGE|LAST STAGE|\bboss\b", re.I)
+def _role_of(label: str) -> str | None:
+    return next((lab for pat, lab in ROLES if re.search(pat, label, re.I)), None)
 
 
 def _label(raw: str) -> str:
@@ -134,58 +109,180 @@ def _label(raw: str) -> str:
     return mw.clean(raw)
 
 
-def _role_of(label: str) -> str | None:
-    return next((lab for pat, lab in ROLES if re.search(pat, label, re.I)), None)
+# ---------------------------------------------------------------- version pages
+
+def _all_game_pages() -> list[str]:
+    pages, cont = [], {}
+    while True:
+        d = mw._api("remy", action="query", list="allpages", apprefix="AC ", aplimit=500, **cont)
+        pages += [p["title"] for p in d["query"]["allpages"]]
+        if "continue" not in d:
+            return pages
+        cont = {"apcontinue": d["continue"]["apcontinue"]}
 
 
-def from_game_pages(log=lambda *_: None) -> list[dict]:
-    """Songs listed under an EXTRA / ONE MORE EXTRA category, or tagged <small>EXTRA STAGE</small>, on each version page."""
-    texts = mw.get_wikitext("remy", IIDX_GAMES)
-    items = []
-    for page in IIDX_GAMES:
-        txt = texts.get(page)
-        if not txt:
-            log(f"RemyWiki: {page} not found")
+def _version_title(page: str, txt: str) -> str:
+    m = re.search(r"DISPLAYTITLE:([^}]+)", txt) or re.search(r"^=\s*(.+?)\s*=\s*$", txt, re.M)
+    v = mw.clean(m.group(1)) if m else page[3:]
+    if page == "AC 1st style":
+        v = "beatmania IIDX (1st style)"
+    return v
+
+
+def _release_date(txt: str) -> str:
+    sec = txt.split("Release Information", 1)[-1][:1500] if "Release Information" in txt else txt[:3000]
+    for m in re.finditer(r"[A-Z][a-z]+\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}", sec):
+        d = parse_date(m.group(0))
+        if len(d) >= 7:
+            return d
+    return ""
+
+
+def _song_cells(params: list[str]) -> tuple[str, str] | None:
+    """(title cell, artist cell): the first parameter holding a wiki link is the title; the next one is the artist."""
+    for i, p in enumerate(params):
+        if "[[" in p and "=" not in p.split("[[", 1)[0]:
+            artist = params[i + 1] if i + 1 < len(params) else ""
+            return p, artist
+    return None
+
+
+def from_game_pages(log=lambda *_: None, progress=lambda d, t, m: None) -> tuple[list[dict], dict]:
+    pages = _all_game_pages()
+    items: list[dict] = []
+    versions: dict[str, dict] = {}
+    for i in range(0, len(pages), 40):
+        chunk = pages[i:i + 40]
+        texts = mw.get_wikitext("remy", chunk)
+        progress(min(i + 40, len(pages)), len(pages), "Reading version pages")
+        for page in chunk:
+            txt = texts.get(page)
+            if not txt:
+                continue
+            version = _version_title(page, txt)
+            ser = series_of(version)
+            if not ser:
+                continue
+            versions[version] = {"series": ser, "date": _release_date(txt), "page": page}
+            systems = [mw.clean(m.group(1)).strip("' ") for m in re.finditer(
+                r"(?:^|\n)\s*(?:''+)?([^\n']{3,40}?)(?:''+)?\s+is\s+(?:the\s+)?[^.\n]{0,80}?EXTRA STAGE (?:system|event)", txt)]
+            cat, system, sys_colors = "", "", set()
+            for _s, name, params in mw.iter_templates(txt):
+                lname = name.lower()
+                if "songlist category" in lname:
+                    cat = _label(params[0]) if params else ""
+                    bg = next((p.split("=", 1)[1] for p in params if p.strip().startswith("bg=")), "")
+                    colors = set(re.findall(r"#[0-9a-fA-F]{3,6}", bg))
+                    hit = next((s for s in systems if s and norm(s) in norm(cat)), "")
+                    if hit:
+                        system, sys_colors = hit, colors
+                    elif system and not (colors & sys_colors or re.search(r"secret|one more", cat, re.I)):
+                        system, sys_colors = "", set()
+                    continue
+                if not (lname.endswith("song") or lname.endswith("song2")) or lname.startswith("rs ") or len(params) < 2:
+                    continue
+                cells = _song_cells(params)
+                if not cells:
+                    continue
+                cell, artist = cells
+                tag = " ".join(re.findall(r"<small>(.*?)</small>", cell, re.I | re.S))
+                label = ""
+                if _BOSS_LABEL.search(tag):
+                    label = tag
+                elif _BOSS_LABEL.search(cat) and not _NOT_BOSS_LABEL.search(cat):
+                    label = cat
+                role = _role_of(label) if label else None
+                event = ""
+                if not role and system:
+                    role, label, event = "EXTRA STAGE", f"{system} › {cat}" if cat != system else system, system
+                if not role:
+                    continue
+                title_raw = re.split(r"<br\s*/?>", cell, flags=re.I)[0]
+                title = mw.clean(title_raw)
+                if not title:
+                    continue
+                items.append({"title": title, "page": mw.first_link_target(title_raw) or title, "version": version,
+                              "series": ser, "role": role, "artist": mw.clean(artist, br=" "),
+                              "sentence": f"Listed under “{mw.clean(label)}” on the {version} page.",
+                              "event": event, "url": mw.page_url("remy", page), "source": "RemyWiki version page"})
+    log(f"RemyWiki version pages: {len(versions)} versions, {len(items)} boss entries")
+    return items, versions
+
+
+# ---------------------------------------------------------------- song-page trivia
+
+def _version_links(raw_line: str, versions: dict) -> list[tuple[str, str]]:
+    out = []
+    for m in mw._LINK.finditer(raw_line):
+        target = m.group(1).strip()
+        shown = mw.clean((m.group(2) or m.group(1)).strip())
+        if target.startswith(("AC ", "CS ")) or series_of(shown):
+            out.append((target, shown))
+    return out
+
+
+def _display_names(text: str, title: str) -> list[str]:
+    names = [title]
+    m = re.search(r"^=\s*(.+?)\s*=\s*$", text, re.M)
+    if m:
+        names.append(mw.clean(m.group(1)))
+    return [norm(n) for n in names if norm(n)]
+
+
+def _is_about_song(sent: str, names: list[str]) -> bool:
+    m = re.match(r"(.{0,90}?)\b(?:is|was|are|were|serves as|served as|acts as|acted as|appears as|appeared as|became|functions as)\b", sent)
+    if not m:
+        return False
+    subj = norm(m.group(1))
+    if subj in ("it", "this song", "the song", "this", "this chart", "this remix"):
+        return True
+    return bool(subj) and any(n and (n in subj or subj in n) for n in names)
+
+
+def extract(title: str, text: str, versions: dict) -> list[dict]:
+    names = _display_names(text, title)
+    by_page = {v["page"]: k for k, v in versions.items()}
+    found = []
+    for raw in text.splitlines():
+        if not re.search(_ROLE_WORDS, raw, re.I):
             continue
-        h = re.search(r"^=\s*(.+?)\s*=\s*$", txt, re.M)
-        version = mw.clean(h.group(1)) if h else page[3:]
-        if page == "AC 1st style":
-            version = "beatmania IIDX (1st style)"
-        # newer versions name their EXTRA STAGE event: "''ARC SCORE'' is beatmania IIDX 26 Rootage's EXTRA STAGE system"
-        systems = [mw.clean(m.group(1)).strip("' ") for m in re.finditer(
-            r"(?:^|\n)\s*(?:''+)?([^\n']{3,40}?)(?:''+)?\s+is\s+(?:the\s+)?(?:\[\[[^\]]*\]\]|beatmania IIDX)[^.\n]{0,60}?EXTRA STAGE (?:system|event)",
-            txt)]
-        cat, system, sys_colors = "", "", set()
-        for _s, name, params in mw.iter_templates(txt):
-            lname = name.lower()
-            if lname.startswith("iidx songlist category"):
-                cat = _label(params[0]) if params else ""
-                bg = next((p.split("=", 1)[1] for p in params if p.strip().startswith("bg=")), "")
-                colors = set(re.findall(r"#[0-9a-fA-F]{3,6}", bg))
-                hit = next((s for s in systems if s and norm(s) in norm(cat)), "")
-                if hit:
-                    system, sys_colors = hit, colors
-                elif system and not (colors & sys_colors or re.search(r"secret|one more", cat, re.I)):
-                    system, sys_colors = "", set()
+        line = mw.clean(raw.lstrip("*: "), br=" ")
+        links = _version_links(raw, versions)
+        if not links:
+            continue
+        for sent in re.split(r"(?<=[.!?])\s+(?=[A-Z\"'(぀-鿿])", line):
+            sm = SUBJECT.search(sent)
+            if not sm or NOT_BOSS.search(sm.group(0)) or not _is_about_song(sent, names):
                 continue
-            if not lname.startswith("iidx song") or len(params) < 3:
-                continue
-            cell = params[1]
-            tag = " ".join(re.findall(r"<small>(.*?)</small>", cell, re.I | re.S))
-            label = tag if _BOSS_LABEL.search(tag) else (cat if _BOSS_LABEL.search(cat) else "")
-            role = _role_of(label) if label else None
-            event = ""
-            if not role and system:
-                role, label, event = "EXTRA STAGE", f"{system} › {cat}" if cat != system else system, system
+            role = _role_of(sent)
             if not role:
                 continue
-            title_raw = re.split(r"<br\s*/?>", cell, flags=re.I)[0]
-            items.append({"title": mw.clean(title_raw), "page": mw.first_link_target(title_raw) or mw.clean(title_raw),
-                          "version": version, "role": role, "artist": mw.clean(params[2], br=" "),
-                          "sentence": f"Listed under “{mw.clean(label)}” on the {version} page.",
-                          "event": event, "url": mw.page_url("remy", page), "source": "RemyWiki game page"})
-    log(f"RemyWiki game pages: {len(items)} EXTRA / ONE MORE EXTRA entries")
-    return items
+            # the version must follow the role closely: "… ENCORE STAGE of GITADORA X", not "… since Y, back in GITADORA X"
+            rm = re.search(_ROLE_WORDS, sent, re.I)
+            pick = None
+            for l in sorted(links, key=lambda l: -len(l[1])):
+                pos = sent.find(l[1], rm.end() if rm else 0)
+                if pos < 0:
+                    continue
+                gap = sent[rm.end():pos] if rm else ""
+                if len(gap) <= 60 and not re.search(r"\b(?:since|back in|like|unlike|after|before|than|following)\b", gap, re.I):
+                    if pick is None or pos < pick[0]:
+                        pick = (pos, l)
+            if not pick:
+                continue
+            target, shown = pick[1]
+            version = by_page.get(target) or shown
+            if target == "AC 1st style":
+                version = "beatmania IIDX (1st style)"
+            ser = (versions.get(version) or {}).get("series") or series_of(version)
+            rest = re.sub(SERIES[[k for k, _n, _p in SERIES].index(ser)][2], "", version, flags=re.I) if ser else ""
+            if not ser or not re.sub(r"(?i)series|[\s'’s]", "", rest):
+                continue  # "the beatmania IIDX series": no specific version
+            found.append({"title": title, "version": version, "series": ser, "role": role, "sentence": sent.strip()})
+    uniq = {}
+    for f in found:
+        uniq.setdefault((f["version"], f["role"]), f)
+    return list(uniq.values())
 
 
 def _base_version(v: str, bases: list[str]) -> str:
@@ -195,8 +292,10 @@ def _base_version(v: str, bases: list[str]) -> str:
     return v
 
 
+# ---------------------------------------------------------------- build / store
+
 def build(log=lambda *_: None, progress=lambda d, t, m: None) -> dict:
-    game_items = from_game_pages(log)
+    game_items, versions = from_game_pages(log, progress)
     pages: dict[str, str] = {}
     for q in QUERIES:
         hits = _search_all(q)
@@ -204,41 +303,48 @@ def build(log=lambda *_: None, progress=lambda d, t, m: None) -> dict:
         for h in hits:
             pages.setdefault(h, q)
     titles = [t for t in pages if not re.match(r"(?:AC|CS|Category|File|Template|User)\b", t)]
-    items = []
+    trivia = []
     for i in range(0, len(titles), 40):
         chunk = titles[i:i + 40]
         texts = mw.get_wikitext("remy", chunk)
         for t in chunk:
             txt = texts.get(t)
             if not txt or "Song Information" not in txt:
-                continue  # song pages only
-            facts = extract(t, txt)
+                continue
+            facts = extract(t, txt, versions)
             if facts:
                 info = mw.parse_song_page(txt)
                 for f in facts:
-                    items.append({**f, "artist": info["artist"], "url": mw.page_url("remy", t), "source": "RemyWiki"})
+                    trivia.append({**f, "artist": info["artist"], "url": mw.page_url("remy", t), "page": t, "source": "RemyWiki trivia"})
         progress(min(i + 40, len(titles)), len(titles), "Reading song pages")
-    # merge: game-page lists first; trivia adds what they miss (event / map bosses, etc.)
-    bases = sorted({g["version"] for g in game_items})
+    bases = list(versions)
     merged: dict[tuple, dict] = {}
     for g in game_items:
         merged.setdefault((norm(g["page"]) or norm(g["title"]), g["version"], g["role"]), g)
-    for t in items:
+    for t in trivia:
         base = _base_version(t["version"], bases)
         if base != t["version"]:
             t["event"] = t["version"][len(base):].strip(" '’s")
             t["version"] = base
-        k = (norm(t["title"]), t["version"], t["role"])
-        same_song = [m for m in merged if m[0] == k[0] and m[1] == k[1]]
-        if same_song:  # already listed for this version: keep the sentence as extra detail
-            merged[same_song[0]].setdefault("sentence2", t["sentence"])
+        k = (norm(t["page"]), t["version"], t["role"])
+        same = [m for m in merged if m[0] in (k[0], norm(t["title"])) and m[1] == k[1]]
+        if same:
+            merged[same[0]].setdefault("sentence2", t["sentence"])
             continue
         merged[k] = t
     items = list(merged.values())
+    for it in items:
+        v = versions.get(it["version"]) or {}
+        it["date"] = v.get("date", "")
+        it.setdefault("series", v.get("series") or series_of(it["version"]))
     data = load()
-    data.update(built=time.strftime("%Y-%m-%d %H:%M"), items=items)
+    data.update(built=time.strftime("%Y-%m-%d %H:%M"), items=items,
+                versions={k: {"series": v["series"], "date": v["date"]} for k, v in versions.items()})
     save(data)
-    log(f"IIDX boss list: {len(items)} entries from {len({x['title'] for x in items})} songs")
+    by = {}
+    for it in items:
+        by[it["series"]] = by.get(it["series"], 0) + 1
+    log("Boss list: " + ", ".join(f"{SERIES_NAME.get(k, k)} {n}" for k, n in sorted(by.items(), key=lambda kv: -kv[1])))
     return data
 
 
@@ -246,7 +352,15 @@ def load() -> dict:
     try:
         return json.loads(STORE.read_text("utf-8"))
     except Exception:
-        return {"built": "", "items": [], "added": [], "removed": []}
+        pass
+    data = {"built": "", "items": [], "added": [], "removed": [], "versions": {}}
+    try:  # carry the user's own edits over from the IIDX-only list
+        old = json.loads(OLD_STORE.read_text("utf-8"))
+        data["added"] = [{**a, "series": a.get("series", "IIDX")} for a in old.get("added", [])]
+        data["removed"] = old.get("removed", [])
+    except Exception:
+        pass
+    return data
 
 
 def save(data: dict) -> None:
@@ -257,12 +371,24 @@ def entries(data: dict | None = None) -> list[dict]:
     data = data or load()
     removed = {(r["title"], r["version"], r["role"]) for r in data.get("removed", [])}
     out = [x for x in data.get("items", []) if (x["title"], x["version"], x["role"]) not in removed]
-    out += [{**x, "source": "You"} for x in data.get("added", [])]
+    vers = data.get("versions", {})
+    for a in data.get("added", []):
+        v = vers.get(a["version"]) or {}
+        out.append({**a, "source": "You", "series": a.get("series") or v.get("series") or series_of(a["version"]) or "other",
+                    "date": v.get("date", "")})
     return out
 
 
+def version_order(v: str, date: str = ""):
+    """Release date when known; otherwise the number in the version name."""
+    if date:
+        return (0, date, v)
+    m = re.search(r"\b(\d+)(?:st|nd|rd|th)?\b", v)
+    return (1, f"{int(m.group(1)):04d}" if m else "9999", v)
+
+
 def match_library(rows: list[dict], items: list[dict]) -> list[dict]:
-    """Library tracks that are boss songs. Title must match; artist confirms."""
+    """Library tracks that are boss songs. Title must match; artist confirms; variants (remixes) are 'check'."""
     by_key: dict[str, list[dict]] = {}
     for it in items:
         for k in title_keys(it["title"]):
@@ -286,29 +412,14 @@ def match_library(rows: list[dict], items: list[dict]) -> list[dict]:
                 break
         if key_len <= 3 and not art_ok:
             continue  # "A", "V", "AA": need the artist too
-        # exact title (ignoring a leading track number) = the boss song; a "-xxx Remix-" / "(Long ver.)" variant = check
         own = {norm(r["title"]), norm(_TRACKNO.sub("", r["title"] or ""))}
         exact = any(norm(c["title"]) in own for c in cands)
         conf = ("sure" if art_ok else "likely") if exact else "check"
         for c in cands:
             out.append({**r, "confidence": conf, "boss_version": c["version"], "boss_role": c["role"],
+                        "boss_series": c.get("series", ""), "boss_date": c.get("date", ""),
                         "boss_artist": c.get("artist", ""), "sentence": c.get("sentence", ""), "boss_url": c.get("url", ""),
-                        "boss_title": c["title"], "event": c.get("event", "")})
-    out.sort(key=lambda x: (version_order(x["boss_version"]), ROLE_RANK.get(x["boss_role"], 9), norm(x["title"])))
+                        "boss_title": c["title"], "event": c.get("event", ""), "page": c.get("page", "")})
+    out.sort(key=lambda x: (x["boss_series"], version_order(x["boss_version"], x["boss_date"]),
+                            ROLE_RANK.get(x["boss_role"], 99), norm(x["title"])))
     return out
-
-
-ROLE_RANK = {"EXTRA STAGE": 0, "ONE MORE EXTRA STAGE": 1, "EXTRA CHALLENGE": 2, "LAST STAGE": 3, "FINAL BOSS": 4, "BOSS": 5}
-
-
-def version_order(v: str):
-    """beatmania IIDX (1st style) < substream < 2nd … 9th style < 10th style < 11 IIDX RED < … 33."""
-    m = re.search(r"IIDX\s+(\d+)\s", v + " ")
-    if m:
-        return (int(m.group(1)), 0, v)
-    m = re.search(r"(\d+)(?:st|nd|rd|th) style", v)
-    if m:
-        return (int(m.group(1)), 0, v)
-    if "substream" in v:
-        return (1, 1, v)
-    return (1 if "1st" in v else 0, 0, v)

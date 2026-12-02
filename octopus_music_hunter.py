@@ -20,6 +20,7 @@ from hunter import tags as T
 from hunter.hunt import Hunter, build_proposal, local_proposal
 from hunter.library import image_to_data_url, scan_album
 from hunter import boss, composer, exporter, libindex
+from hunter import series as series_mod
 from hunter.player import PLAYABLE, AudioServer
 from hunter.sources import discogs, spotify
 
@@ -200,7 +201,8 @@ class Api:
     DEFAULT_ROOT = r"E:\OctoPus Music Collection\ALBUM + OST BEMANI Related"
     ROW_KEYS = ("path", "root", "title", "artist", "albumartist", "album", "composer", "ext", "size", "lossless",
                 "length", "bitrate", "confidence", "reason", "alias", "role", "game", "song_credit",
-                "boss_version", "boss_role", "boss_title", "sentence", "boss_url", "event")
+                "boss_version", "boss_role", "boss_title", "sentence", "boss_url", "event", "boss_series", "boss_date",
+                "page", "series_name", "series_group")
 
     def _lib_roots(self) -> list[str]:
         roots = self.settings.get("library_roots")
@@ -301,8 +303,7 @@ class Api:
             rows = boss.match_library(self._all_tracks(), items)
             found = {(r["boss_title"], r["boss_version"], r["boss_role"]) for r in rows}
             missing = [i for i in items if (i["title"], i["version"], i["role"]) not in found]
-            return {"ok": True, "rows": self._rows_out(rows), "missing": missing,
-                    "versions": sorted({i["version"] for i in items}, key=boss.version_order)}
+            return {"ok": True, "rows": self._rows_out(rows), "missing": missing, "series_names": boss.SERIES_NAME}
         except Exception as e:
             return self._err(e)
 
@@ -315,15 +316,53 @@ class Api:
         boss.save(d)
         return {"ok": True}
 
-    def boss_add(self, title: str, version: str, role: str, artist: str = ""):
+    def boss_add(self, title: str, version: str, role: str, artist: str = "", series_key: str = ""):
         title, version = (title or "").strip(), (version or "").strip()
         if not title or not version:
             return {"ok": False, "error": "Title and version are needed."}
         d = boss.load()
         d.setdefault("added", []).append({"title": title, "version": version, "role": role or "EXTRA STAGE",
+                                          "series": series_key or boss.series_of(version) or "other",
                                           "artist": artist.strip(), "sentence": "Added by you.", "url": ""})
         boss.save(d)
         return {"ok": True}
+
+    # ---------------------------------------------------------------- song series + deep check
+    def series_list(self):
+        d = series_mod.load()
+        return {"ok": True, "built": d.get("built", ""),
+                "series": [{"name": s["name"], "count": len(s["members"]), "source": s["source"], "url": s.get("url", "")}
+                           for s in d.get("series", [])]}
+
+    def series_build(self):
+        if not self._busy.acquire(blocking=False):
+            return {"ok": False, "error": "Something else is running."}
+        try:
+            d = series_mod.build(log=lambda m: self._emit({"type": "log", "msg": m, "stage": "", "state": "info"}),
+                                 progress=lambda a, t, m: self._emit({"type": "lib", "done": a, "total": t, "file": m}))
+            return {"ok": True, "count": len(d["series"]), "built": d["built"]}
+        except Exception as e:
+            return self._err(e)
+        finally:
+            self._busy.release()
+
+    def series_match(self, name: str):
+        s = next((x for x in series_mod.load().get("series", []) if x["name"] == name), None)
+        if not s:
+            return {"ok": False, "error": "Series not found."}
+        rows = series_mod.match_library(self._all_tracks(), s)
+        have = {norm_key for r in rows for norm_key in (r.get("page"),)}
+        missing = [m["title"] for m in s["members"] if m["page"] not in have]
+        return {"ok": True, "rows": self._rows_out(rows), "missing": missing, "url": s.get("url", ""),
+                "members": len(s["members"])}
+
+    def deep_check(self, rows):
+        try:
+            info = series_mod.deep_check(rows or [], log=lambda m: self._emit({"type": "log", "msg": m, "stage": "", "state": "info"}),
+                                         progress=lambda a, t, m: self._emit({"type": "lib", "done": a, "total": t, "file": m}))
+            return {"ok": True, "info": info}
+        except Exception as e:
+            return self._err(e)
 
     def lib_export(self, name: str, mode: str, rows):
         """Ask where to save right away, then write the Excel sheet."""
@@ -344,6 +383,10 @@ class Api:
         else:
             cols = common + [("alias", "Matched alias", 20), ("role", "Role", 22), ("game", "First game", 30),
                              ("confidence", "Match", 9), ("reason", "Why", 26)]
+        if mode == "series":
+            cols = [("series_name", "Series", 28), ("series_group", "Part", 22)] + common + [("confidence", "Match", 9)]
+        if any(r.get("series_list") for r in rows):  # filled by Deep check
+            cols += [("series_list", "Series (deep check)", 36), ("first_game", "First game", 30), ("bpm", "BPM", 8)]
         cols += [("ext", "Format", 8), ("length", "Seconds", 9), ("size", "Bytes", 12), ("path", "File", 90)]
         try:
             exporter.export_xlsx(dest, name, cols, rows, info=[("Made by", APP_NAME), ("Sheet", name),

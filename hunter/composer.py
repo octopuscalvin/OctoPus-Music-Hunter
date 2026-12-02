@@ -172,7 +172,9 @@ def _alias_matchers(aliases: list[dict]):
         n = norm(a["name"])
         if not n:
             continue
-        ambiguous = len(n.replace(" ", "")) <= 4 and not _is_cjk(n) or n in COMMON
+        raw = a["name"].strip()
+        # only plain short words are risky ("TAKA", "KING", "M"); "L.E.D." / "L.E.D.-G" are distinctive
+        ambiguous = n in COMMON or len(n.replace(" ", "")) <= 2 or bool(re.fullmatch(r"[A-Za-z]{1,4}", raw))
         out.append((n, tuple(n.split()), _is_cjk(n), ambiguous, a["name"]))
     # longest first so "D.J.SETUP" wins over "SETUP"
     out.sort(key=lambda m: -len(m[0]))
@@ -220,26 +222,54 @@ def match_library(rows: list[dict], profile: dict) -> list[dict]:
             if k in songs and len(k.replace(" ", "")) >= 3:
                 song = songs[k]
                 break
-        conf = None
-        reason = ""
-        if song and (hit or album_hit):
-            conf, reason = "sure", "song list + alias"
-        elif hit and not hit[1]:
-            conf, reason = "likely", "alias in credit"
-        elif hit and hit[1]:
-            conf, reason = "check", "short / common alias only"
-        elif song and (art in GENERIC_CREDITS or not art):
-            conf, reason = "check", "title in song list, generic credit"
-        elif album_hit and not album_hit[1]:
-            conf, reason = "check", "album artist only"
-        elif song:
-            conf, reason = "check", "title in song list, other credit"
+        conf, reason = _grade(r, song, hit, album_hit, art)
         if not conf:
             continue
         alias = (hit or album_hit or (None,))[0] or ""
         out.append({**r, "confidence": conf, "reason": reason, "alias": alias,
                     "song_credit": song["credit"] if song else "", "game": song["game"] if song else "",
                     "role": ", ".join(song["role"]) if song else ""})
-    order = {"sure": 0, "likely": 1, "check": 2}
-    out.sort(key=lambda x: (order[x["confidence"]], norm(x["title"]), x["path"]))
+    out.sort(key=lambda x: (CONF_ORDER[x["confidence"]], norm(x["title"]), x["path"]))
     return out
+
+
+CONF_ORDER = {"sure": 0, "arrangement": 1, "likely": 2, "check": 3}
+_NOISE = {"feat", "ft", "vs", "bemani", "sound", "team", "with", "and", "the", "dj", "remix", "mix"}
+
+
+def _credit_overlap(file_credit: str, table_credit: str) -> bool:
+    """Does the file's artist share a name with the RemyWiki song-list credit ("夏色ビキニのPrim" ~ "夏色ビキニのPrim")?"""
+    a, b = _segments(file_credit), _segments(table_credit)
+    if a & b:
+        return True
+    ta = {t for s in a for t in s.split() if t not in _NOISE and len(t) > 2}
+    tb = {t for s in b for t in s.split() if t not in _NOISE and len(t) > 2}
+    return bool(ta & tb)
+
+
+def _grade(r: dict, song: dict | None, hit, album_hit, art: str) -> tuple[str | None, str]:
+    """Sure / Arrangement / Likely / Check.
+
+    composition in the song list -> Sure; arrangement only -> Arrangement;
+    alias in credit without a song-list title -> Likely; weaker evidence -> Check."""
+    alias_ok = bool(hit) or bool(album_hit and not album_hit[1])
+    if song:
+        roles = set(song["role"])
+        exact = norm(song["title"]) in {norm(r["title"]), norm(_TRACKNO.sub("", r["title"] or ""))}
+        tied = alias_ok or art in GENERIC_CREDITS or _credit_overlap(r["artist"], song["credit"])
+        if "composition" in roles:
+            if exact and tied:
+                return "sure", "composed it (song list)"
+            return "likely", "composed it · " + ("variant / remix title" if not exact else "credited to another name")
+        if "arrangement" in roles:
+            if tied:
+                return "arrangement", "arranged it (song list)"
+            return "check", "arranged it · credited to another name"
+        if not roles:  # no role flags in the table row
+            return ("likely" if tied else "check"), "in song list"
+        return ("likely" if tied else "check"), f"{', '.join(sorted(roles))} only"
+    if hit:
+        return "likely", "alias in credit" if not hit[1] else "short alias = whole credit"
+    if album_hit and not album_hit[1]:
+        return "check", "album artist only"
+    return None, ""
