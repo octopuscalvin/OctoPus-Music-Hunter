@@ -37,6 +37,12 @@
       </div>
     </section>
 
+    <!-- playlist on the home page (no album loaded yet) -->
+    <section class="tile home-q" id="homeQ" aria-label="Playlist">
+      <div class="tile-head"><h2>Playlist</h2><span class="eyebrow">Plays across albums</span></div>
+      <div class="side-body qhost" id="homeQBody"></div>
+    </section>
+
     <!-- cover -->
     <section class="tile t-cover" id="tCover" hidden>
       <div class="tile-head">
@@ -218,6 +224,12 @@
       <button class="pbtn" id="plMini" title="Mini player (Ctrl+M)" aria-label="Switch to mini player"><svg data-icon="mini"></svg></button>
     </div>
     <audio id="audio" preload="auto"></audio>
+  </section>
+
+  <!-- floating playlist window (Library mode) -->
+  <section class="tile q-float" id="qFloat" hidden role="dialog" aria-label="Playlist">
+    <div class="tile-head"><h2>Playlist</h2><span class="spacer"></span><button class="btn sm ghost icon" id="qFloatClose" title="Close (Esc)" aria-label="Close playlist"><svg data-icon="x"></svg></button></div>
+    <div class="side-body qhost" id="qFloatBody"></div>
   </section>
 
   <footer class="foot">

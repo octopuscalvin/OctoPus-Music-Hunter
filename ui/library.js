@@ -45,6 +45,7 @@ function setMode(m) {
   $('#bento').hidden = m !== 'album';
   $('#lib').hidden = m !== 'library';
   $('#pathbar').style.visibility = m === 'album' ? '' : 'hidden';
+  if (m === 'album') { setQFloat(false); renderQueues(); }
   if (m === 'library') { refreshLib(); requestAnimationFrame(() => document.querySelectorAll('#lib .seg').forEach(s => s._place && s._place())); }
 }
 

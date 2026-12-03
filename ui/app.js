@@ -214,6 +214,8 @@ function resetHunt() {
 function showEmpty() {
   ['tCover', 'tAlbum', 'tHunt', 'tTracks', 'tSide'].forEach(id => $('#' + id).hidden = true);
   $('#empty').hidden = false;
+  $('#homeQ').hidden = false;
+  renderQueues();
   api().get_state().then(st => {
     const rec = st.recent || [];
     $('#recent').innerHTML = rec.length ? `<div class="k">Recent</div>` + rec.map(p =>
@@ -225,6 +227,7 @@ function showEmpty() {
 function render() {
   if (!S.album) return showEmpty();
   $('#empty').hidden = true;
+  $('#homeQ').hidden = true;
   ['tCover', 'tAlbum', 'tHunt', 'tTracks', 'tSide'].forEach(id => $('#' + id).hidden = false);
   renderCover();
   renderAlbum();
@@ -434,6 +437,7 @@ function renderTable() {
 
 function renderSide() {
   const body = $('#sideBody');
+  body.classList.remove('qhost');
   const h = S.hunt;
   if (S.side === 'match') {
     if (!h) { body.innerHTML = `<p class="muted">Press <b>Hunt the wikis</b>. Album pages found on RemyWiki, SilentBlue, BEMANIWiki and Discogs show up here, ranked by how well their tracklist fits your files.</p>`; return; }
@@ -459,6 +463,7 @@ function renderSide() {
     (S.album.side_files || []).forEach(f => parts.push(`<h3>${esc(f.name)}</h3><pre>${esc(f.text)}</pre>`));
     body.innerHTML = `<div class="notes">${parts.join('') || '<p class="muted">No text files in this folder.</p>'}</div>`;
   } else if (S.side === 'queue') {
+    body.classList.add('qhost');
     renderQueue(body);
   } else {
     body.innerHTML = `<div class="log">${S.log.map(l => `<div class="${l.state}">${esc(l.msg)}</div>`).join('') || '<span>Nothing yet.</span>'}</div>`;
@@ -922,7 +927,7 @@ function queueChanged() {
   $('#plQn').textContent = P.items.length;
   clearTimeout(saveQTimer);
   saveQTimer = setTimeout(() => api().save_queue(P.items, P.index), 700);
-  if (S.side === 'queue') renderSide();
+  renderQueues();
   if (S.album) refreshPlCells(S.vis);
 }
 
@@ -1038,10 +1043,13 @@ function setQueue(items, name = '') {
 async function refreshSaved() {
   const r = await api().list_playlists();
   P.saved = r.ok ? r.playlists : [];
-  if (S.side === 'queue') renderSide();
+  renderQueues();
 }
 
 function renderQueue(body) {
+  const oldIn = body.querySelector('.qname-in');
+  const typing = oldIn && document.activeElement === oldIn ? { v: oldIn.value, a: oldIn.selectionStart, b: oldIn.selectionEnd } : null;
+  const keepScroll = body.scrollTop;
   const total = P.items.reduce((a, x) => a + (x.length || 0), 0);
   body.innerHTML = `
     <div class="qbar">
@@ -1050,7 +1058,7 @@ function renderQueue(body) {
       <button class="btn sm ghost" data-q="export" title="Save as .m3u8 (works in foobar2000, VLC, MusicBee…)" ${P.items.length ? '' : 'disabled'}>${icon('download', 13)}M3U8</button>
       <button class="btn sm ghost" data-q="clear" ${P.items.length ? '' : 'disabled'}>${icon('trash', 13)}Clear</button>
     </div>
-    <div class="qsave"><input id="qName" placeholder="Playlist name" value="${esc(P.name)}" spellcheck="false"><button class="btn sm" data-q="save" ${P.items.length ? '' : 'disabled'}>${icon('save', 13)}Save</button></div>
+    <div class="qsave"><input class="qname-in" placeholder="Playlist name" value="${esc(P.name)}" spellcheck="false"><button class="btn sm" data-q="save" ${P.items.length ? '' : 'disabled'}>${icon('save', 13)}Save</button></div>
     <div class="qlist">${P.items.map((x, i) => `
       <div class="qi ${i === P.index ? 'cur' : ''} ${x.missing ? 'missing' : ''}" data-i="${i}" draggable="true" title="${esc(x.path)}">
         <span class="n">${i === P.index && !audio().paused ? '<span class="wave"><i></i><i></i><i></i></span>' : i + 1}</span>
@@ -1060,6 +1068,43 @@ function renderQueue(body) {
     <div class="saved"><h3>Saved playlists</h3>${P.saved.map(p => `
       <div class="sp"><b data-sp="load" data-name="${esc(p.name)}" title="Replace the playlist with “${esc(p.name)}”">${esc(p.name)}</b><span>${p.count}</span>
       <span><button class="ibtn" data-sp="append" data-name="${esc(p.name)}" title="Append to the current playlist">${icon('listPlus', 12)}</button><button class="ibtn" data-sp="delete" data-name="${esc(p.name)}" title="Delete">${icon('trash', 12)}</button></span></div>`).join('') || '<p class="muted">None yet. Name the playlist above and press Save.</p>'}</div>`;
+  body.scrollTop = keepScroll;
+  if (typing) { const n = body.querySelector('.qname-in'); n.value = typing.v; n.focus(); n.setSelectionRange(typing.a, typing.b); }
+}
+
+// The playlist can show in three places: the Queue tab (album loaded), the home
+// page next to "Drop an album folder" (no album yet), and a floating window (Library).
+const QF = { open: false };
+function renderQueues() {
+  if (S.side === 'queue' && S.album) renderSide();
+  if (!$('#empty').hidden && $('#lib').hidden) renderQueue($('#homeQBody'));
+  if (QF.open) renderQueue($('#qFloatBody'));
+}
+function placeQFloat() {
+  const pl = $('#player');
+  const bottom = pl.hidden ? 40 : Math.max(40, innerHeight - pl.getBoundingClientRect().top + 10);
+  $('#qFloat').style.bottom = bottom + 'px';
+}
+function setQFloat(on) {
+  QF.open = on;
+  $('#qFloat').hidden = !on;
+  $('#plQueue').classList.toggle('on', on);
+  $('#plQueue').setAttribute('aria-expanded', on);
+  if (on) { placeQFloat(); renderQueue($('#qFloatBody')); }
+}
+function onQueueButton() {
+  if (!$('#lib').hidden) return setQFloat(!QF.open);
+  if (S.album) return setSide('queue');
+  const h = $('#homeQ');
+  h.classList.remove('flash'); void h.offsetWidth; h.classList.add('flash');
+}
+function wireQueueHost(el) {
+  el.addEventListener('click', e => { if (e.target.closest('.qhost')) onQueueClick(e); });
+  let dragFrom = -1;
+  el.addEventListener('dragstart', e => { const r = e.target.closest('.qi'); if (r) { dragFrom = +r.dataset.i; e.dataTransfer.effectAllowed = 'move'; } });
+  el.addEventListener('dragover', e => { const r = e.target.closest('.qi'); if (r && dragFrom >= 0) { e.preventDefault(); e.stopPropagation(); document.querySelectorAll('.qi.drag-over').forEach(x => x.classList.remove('drag-over')); r.classList.add('drag-over'); } });
+  el.addEventListener('drop', e => { const r = e.target.closest('.qi'); if (r && dragFrom >= 0) { e.preventDefault(); e.stopPropagation(); moveItem(dragFrom, +r.dataset.i); } dragFrom = -1; });
+  el.addEventListener('dragend', () => { dragFrom = -1; document.querySelectorAll('.qi.drag-over').forEach(x => x.classList.remove('drag-over')); });
 }
 
 async function onQueueClick(e) {
@@ -1068,7 +1113,8 @@ async function onQueueClick(e) {
     const a = q.dataset.q;
     if (a === 'clear') clearQueue();
     else if (a === 'save') {
-      const name = ($('#qName').value || '').trim() || 'Playlist';
+      const inp = e.target.closest('.qhost') && e.target.closest('.qhost').querySelector('.qname-in');
+      const name = ((inp && inp.value) || '').trim() || 'Playlist';
       const r = await api().save_playlist(name, P.items.map(({ missing, ...x }) => x));
       if (r.ok) { P.name = r.name; toast(`Saved “${r.name}”`, `${P.items.length} tracks`, 'pink'); refreshSaved(); }
     } else if (a === 'export') {
@@ -1132,7 +1178,7 @@ function wirePlayer() {
   $('#plNext').onclick = () => step(1);
   $('#plShuffle').onclick = () => { P.shuffle = !P.shuffle; store.set('shuffle', P.shuffle); paintModes(); };
   $('#plRepeat').onclick = () => { P.repeat = { off: 'all', all: 'one', one: 'off' }[P.repeat]; store.set('repeat', P.repeat); paintModes(); };
-  $('#plQueue').onclick = () => setSide('queue');
+  $('#plQueue').onclick = onQueueButton;
   $('#plMute').onclick = () => { a.muted = !a.muted; $('#plMute').innerHTML = icon(a.muted ? 'volumeX' : 'volume', 16); };
   $('#plVol').addEventListener('input', e => { a.volume = e.target.value / 100; a.muted = false; e.target.style.setProperty('--p', e.target.value + '%'); store.set('volume', a.volume); $('#plMute').innerHTML = icon('volume', 16); });
   const seek = $('#plSeek');
@@ -1151,7 +1197,7 @@ function wirePlayer() {
   const paintPlay = () => {
     $('#plPlay').innerHTML = icon(a.paused ? 'play' : 'pause', 16);
     refreshPlCells([curPath()]);
-    if (S.side === 'queue') renderSide();
+    renderQueues();
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = a.paused ? 'paused' : 'playing';
     pushMini();
   };
@@ -1170,13 +1216,10 @@ function wirePlayer() {
     navigator.mediaSession.setActionHandler('previoustrack', () => step(-1));
     navigator.mediaSession.setActionHandler('nexttrack', () => step(1));
   }
-  $('#sideBody').addEventListener('click', e => { if (S.side === 'queue') onQueueClick(e); });
-  // drag to reorder inside the queue
-  let dragFrom = -1;
-  $('#sideBody').addEventListener('dragstart', e => { const r = e.target.closest('.qi'); if (r) { dragFrom = +r.dataset.i; e.dataTransfer.effectAllowed = 'move'; } });
-  $('#sideBody').addEventListener('dragover', e => { const r = e.target.closest('.qi'); if (r && dragFrom >= 0) { e.preventDefault(); e.stopPropagation(); document.querySelectorAll('.qi.drag-over').forEach(x => x.classList.remove('drag-over')); r.classList.add('drag-over'); } });
-  $('#sideBody').addEventListener('drop', e => { const r = e.target.closest('.qi'); if (r && dragFrom >= 0) { e.preventDefault(); e.stopPropagation(); moveItem(dragFrom, +r.dataset.i); } dragFrom = -1; });
-  $('#sideBody').addEventListener('dragend', () => { dragFrom = -1; document.querySelectorAll('.qi.drag-over').forEach(x => x.classList.remove('drag-over')); });
+  [$('#sideBody'), $('#homeQBody'), $('#qFloatBody')].forEach(wireQueueHost);
+  $('#qFloatClose').onclick = () => setQFloat(false);
+  addEventListener('resize', () => QF.open && placeQFloat());
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && QF.open && !document.querySelector('.modal:not([hidden])')) setQFloat(false); });
 }
 
 // ---------------------------------------------------------------- Spotify / Apple Music compare

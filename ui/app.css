@@ -332,7 +332,7 @@ table.tracks { width: max-content; min-width: 100%; border-collapse: separate; b
 .unmatched { margin-top: 10px; font-size: 11.5px; color: var(--text-3); }
 
 /* ---------------------------------------------------------------- empty state */
-.empty-state { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; place-items: center; text-align: center; padding: 40px; }
+.empty-state { grid-column: 1 / span 4; grid-row: 1 / -1; display: grid; place-items: center; text-align: center; padding: 40px; }
 .orb { width: 120px; height: 120px; margin: 0 auto 26px; position: relative; }
 .orb::before, .orb::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--hair-3); }
 .orb::before { animation: breath 4.2s ease-in-out infinite; }
@@ -551,3 +551,18 @@ tr:hover .ibtn.add, .ibtn.add:focus-visible { opacity: 1; }
 .lib-pane .field { min-width: 0; }
 .lib-pane select { width: 100%; min-width: 0; }
 .lib-pane .chips { min-width: 0; }
+
+/* ---------------------------------------------------------------- playlist on home + floating window */
+.home-q { grid-column: 5 / -1; grid-row: 1 / -1; display: flex; flex-direction: column; min-height: 0; }
+.home-q.flash { animation: q-flash .9s var(--spring); }
+@keyframes q-flash { 0% { border-color: var(--hair); } 30% { border-color: rgba(243, 180, 201, .55); box-shadow: 0 0 0 3px var(--pink-wash); } 100% { border-color: var(--hair); } }
+.q-float {
+  position: fixed; right: 20px; bottom: 100px; z-index: 40; width: min(440px, calc(100vw - 40px));
+  height: min(620px, calc(100vh - 220px)); display: flex; flex-direction: column;
+  background: var(--tile-2, var(--tile)); border: 1px solid var(--hair-2);
+  box-shadow: 0 30px 80px -24px #000, 0 0 0 1px rgba(255, 255, 255, .02) inset;
+  animation: toast-in .35s var(--spring);
+}
+.q-float[hidden] { display: none !important; }
+.q-float .tile-head { margin-bottom: 10px; }
+@media (prefers-reduced-motion: reduce) { .q-float, .home-q.flash { animation: none; } }
